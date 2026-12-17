@@ -1,0 +1,380 @@
+/*
+ * สไตล์หน้าจอเกม BINGO (ตาราง 5x5 กระดานเดียว ระบบขานตัวเลข 10 วินาที แข่งชนะ 2 ใน 3 รอบ)
+ * - หน้าอธิบายเกมและหน้าสรุปเกมอิงการจัดวาง Heading และปุ่มตามโค้ดเกมมวยปล้ำ
+ * - รองรับ Screen Reader (NVDA) 100% คอนทราสต์สูง กรอบโฟกัสชัดเจน
+ */
+:root {
+  --bg-page: #111827;
+  --bg-container: #1f2937;
+  --bg-card: #374151;
+  --bg-panel: #182232;
+  --bg-cell: #0f172a;
+  --bg-cell-marked: #064e3b;
+  --bg-cell-line: #047857;
+  --text-main: #f3f4f6;
+  --text-muted: #d1d5db;
+  --accent-focus: #fde047;
+  --accent-blue: #3b82f6;
+  --accent-green: #16a34a;
+  --accent-green-hover: #15803d;
+  --accent-red: #ef4444;
+  --accent-yellow: #facc15;
+  --border-main: #4b5563;
+  --border-marked: #34d399;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 16px;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: "Kanit", "Segoe UI", Tahoma, "Noto Sans Thai", sans-serif;
+  font-size: 16px;
+  line-height: 1.65;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus {
+  outline: 4px solid var(--accent-focus) !important;
+  outline-offset: 3px;
+}
+
+.container {
+  width: 100%;
+  max-width: 900px;
+  margin: auto;
+  background-color: var(--bg-container);
+  border-radius: 12px;
+  padding: 26px 24px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  border: 2px solid var(--border-main);
+}
+
+.text-center {
+  text-align: center;
+}
+
+.text-left {
+  text-align: left;
+}
+
+/* หน้าอธิบายเกม (#intro-screen) อิงตามโค้ดเกมมวยปล้ำ */
+.intro-heading {
+  font-size: 2.25rem;
+  font-weight: 700;
+  margin: 0 0 24px;
+  color: var(--accent-red);
+}
+
+.intro-body {
+  font-size: 1.125rem;
+  margin-bottom: 30px;
+}
+
+.intro-body p {
+  margin: 0 0 16px;
+}
+
+.intro-body ul {
+  margin: 0 0 16px 18px;
+  padding-left: 16px;
+}
+
+.intro-body li {
+  margin-bottom: 10px;
+}
+
+.intro-note {
+  color: var(--accent-yellow);
+  font-weight: 700;
+  margin-top: 16px !important;
+}
+
+/* หน้าเตรียมเริ่มเกม (#starting-screen) */
+.starting-screen-box {
+  padding: 64px 24px;
+}
+
+.starting-heading {
+  font-size: 2.35rem;
+  font-weight: 700;
+  color: var(--accent-yellow);
+  margin: 0;
+}
+
+/* หน้าสรุปผลเกม (#result-screen) อิงตามโค้ดเกมมวยปล้ำ */
+.result-heading {
+  font-size: 3rem;
+  font-weight: 700;
+  margin: 0 0 24px;
+}
+
+.result-win {
+  color: #4ade80;
+}
+
+.result-lose {
+  color: var(--accent-red);
+}
+
+.result-body {
+  font-size: 1.5rem;
+  margin: 0 0 32px;
+  line-height: 1.6;
+}
+
+/* ปุ่มหลัก อิงตาม .game-btn ของเกมมวยปล้ำ */
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.game-btn {
+  padding: 14px 20px;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: var(--bg-card);
+  border: 2px solid #60a5fa;
+  border-radius: 8px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  transition: background-color 0.15s ease;
+}
+
+.btn-center-half {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.btn-start {
+  background-color: var(--accent-green);
+  border-color: #4ade80;
+}
+
+.btn-start:hover {
+  background-color: var(--accent-green-hover);
+}
+
+.btn-restart {
+  background-color: #2563eb;
+  border-color: #93c5fd;
+}
+
+.btn-restart:hover {
+  background-color: #1d4ed8;
+}
+
+/* หน้ากระดานแข่งขันหลัก (#game-screen) */
+.match-heading {
+  font-size: 1.65rem;
+  font-weight: 700;
+  margin: 0 0 14px;
+  text-align: center;
+  color: var(--accent-yellow);
+}
+
+.caller-highlight-box {
+  background-color: #0b2545;
+  border: 2px solid #60a5fa;
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.called-ball-display {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--accent-yellow);
+}
+
+.timer-badge {
+  background-color: #1e293b;
+  border: 2px solid var(--accent-yellow);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.status-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.status-card {
+  background-color: var(--bg-card);
+  padding: 11px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-main);
+}
+
+.status-card p {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.status-card-player {
+  border-left: 5px solid #3b82f6;
+}
+
+.status-card-bot {
+  border-left: 5px solid #ef4444;
+}
+
+/* ตารางกระดานบิงโก 5x5 ของผู้เล่น */
+.board-panel {
+  background-color: var(--bg-panel);
+  border: 2px solid #60a5fa;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.board-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.board-panel-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: #93c5fd;
+}
+
+.board-line-badge {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--accent-yellow);
+}
+
+.bingo-col-headers {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto 6px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.bingo-col-headers span {
+  background-color: #090e17;
+  border: 2px solid var(--border-main);
+  border-radius: 6px;
+  padding: 8px 4px;
+  text-align: center;
+  color: #60a5fa;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.bingo-css-grid {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.bingo-cell {
+  background-color: var(--bg-cell);
+  border: 2px solid var(--border-main);
+  border-radius: 6px;
+  cursor: pointer;
+  height: 70px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 4px;
+}
+
+.bingo-cell.cell-marked {
+  background-color: var(--bg-cell-marked);
+  border-color: var(--border-marked);
+}
+
+.bingo-cell.cell-in-completed-line {
+  background-color: var(--bg-cell-line);
+}
+
+.cell-main-text {
+  display: block;
+  font-weight: 800;
+  font-size: 1.2rem;
+}
+
+.cell-sub-status {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.cell-marked .cell-sub-status {
+  color: #a7f3d0;
+  font-weight: 700;
+}
+
+.kbd-guide-line {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+
+/* กล่องประวัติการขานตัวเลข */
+.log-box {
+  background-color: #000000;
+  border: 2px solid var(--border-main);
+  height: 120px;
+  overflow-y: auto;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 0.98rem;
+  line-height: 1.55;
+}
+
+.log-item {
+  margin: 0 0 5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #1f2937;
+}

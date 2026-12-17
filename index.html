@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เกมบิงโก BINGO (รองรับ Screen Reader)</title>
+  <link rel="stylesheet" href="./css/styles.css?v=7" />
+</head>
+<body>
+
+  <!-- Area สำหรับแจ้งข้อความให้โปรแกรม Screen Reader (NVDA) อ่านโดยตรง -->
+  <div id="sr-announcer" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
+
+  <!-- 1. หน้าอธิบายเกม (Intro Screen — อิงการวาง Heading และปุ่มตามโค้ดเกมมวยปล้ำ ไม่มีเสียงเพลงคลอในหน้านี้) -->
+  <div id="intro-screen" class="container text-center">
+    <h1 id="intro-title" class="intro-heading" tabindex="0">เกมบิงโก BINGO</h1>
+
+    <div id="intro-rules" class="intro-body text-left" tabindex="0">
+      <p>
+        ยินดีต้อนรับสู่การแข่งขันเกมบิงโก แบบขานตัวเลขสด เตรียมสมาธิและประสาทสัมผัสของคุณให้พร้อม เพื่อฟังเสียงขานตัวเลข ค้นหาช่องบนตาราง และกดวางตัวเลขแข่งกับคู่ต่อสู้ให้ทันภายในเวลาที่กำหนด!
+      </p>
+      <ul>
+        <li>
+          <strong>รูปแบบการแข่งขัน (ตัดสินชนะ 2 ใน 3 รอบ):</strong> มีผู้เล่น 2 ฝ่าย คือ คุณ แข่งขันกับ "บอร์ด" แข่งขันกันทั้งหมดไม่เกิน 3 รอบ หากฝ่ายใดชนะ 2 รอบติดกันจะเป็นฝ่ายชนะการแข่งขันทันที แต่หากต่างฝ่ายต่างชนะคนละ 1 รอบ จะถือว่าเสมอกัน 1 ต่อ 1 และต้องไปตัดสินหาผู้ชนะในรอบที่ 3
+        </li>
+        <li>
+          <strong>ตารางกระดาน 5 คูณ 5:</strong> ในแต่ละรอบ ระบบจะสุ่มสร้างกระดานบิงโกขนาด 5 แถว 5 คอลัมน์ให้ใหม่ เรียงคอลัมน์แนวนอนจากซ้ายไปขวาเป็นหมวด B, I, N, G และ O โดยตัวเลขในแต่ละคอลัมน์จะถูกสุ่มคละสลับลำดับกันไม่เรียงเลข ได้แก่ หมวด B เลข 1 ถึง 15 (เช่น B5, B1, B7, B9, B3), หมวด I เลข 16 ถึง 30, หมวด N เลข 31 ถึง 45, หมวด G เลข 46 ถึง 60 และหมวด O เลข 61 ถึง 75 ส่วนช่องตรงกลางของคอลัมน์ N (แถวที่ 3) เป็นช่องฟรี FREE วางให้แล้วตั้งแต่เริ่มรอบ (ช่องที่วางแล้วจะอ่านคำว่า select นำหน้าตัวเลข เช่น select B2)
+        </li>
+        <li>
+          <strong>กระดานลับและเสียงวางตัวเลข:</strong> ต่างฝ่ายจะไม่เห็นตัวเลขบนกระดานของกันและกัน แต่จะได้ยินเสียงสัญญาณการวางตัวเลขทุกครั้งที่คุณหรือบอร์ดวางตัวเลขลงบนกระดานของตนเอง
+        </li>
+        <li>
+          <strong>ระบบขานตัวเลขและเวลา 10 วินาที:</strong> ระบบจะขานตัวเลขโดยอัตโนมัติทีละหมายเลข และให้โปรแกรมอ่านหน้าจออ่านตัวเลขที่คุณต้องวาง คุณมีเวลาประมาณ 10 วินาทีในการเลื่อนหาและกดวางตัวเลข เมื่อครบ 10 วินาทีแล้วระบบจะขานตัวเลขถัดไปทันที
+        </li>
+        <li>
+          <strong>การควบคุมด้วยคีย์บอร์ด:</strong> กดปุ่ม <strong>ลูกศรซ้าย - ขวา</strong> เพื่อเลื่อนสำรวจแต่ละคอลัมน์ (B, I, N, G, O) กดปุ่ม <strong>ลูกศรขึ้น - ลง</strong> เพื่อสำรวจตัวเลขแต่ละแถวในคอลัมน์นั้น และเมื่อพบตัวเลขตรงกับที่ระบบกำลังขาน ให้กดปุ่ม <strong>Enter</strong> เพื่อวางตัวเลขลงบนกระดาน (หากกด Enter บนช่องอื่น ระบบจะช่วยทวนตัวเลขที่กำลังขานให้ฟังซ้ำทันที)
+        </li>
+        <li>
+          <strong>เงื่อนไขการชนะในแต่ละรอบ:</strong> ฝ่ายใดวางตัวเลขเรียงครบ <strong>2 เส้น</strong> บนกระดานของตนเองได้ก่อน (แนวนอน 2 แถว, แนวตั้ง 2 คอลัมน์, หรือ แนวนอน 1 แถวรวมกับแนวตั้ง 1 คอลัมน์) จะเป็นผู้ชนะในรอบนั้นทันที!
+        </li>
+      </ul>
+      <p class="intro-note">เตรียมหูฟังและนิ้วของคุณให้พร้อม เมื่อเข้าใจกติกาแล้วกดปุ่มเริ่มเกมด้านล่างเพื่อเข้าสู่การแข่งขันได้เลย!</p>
+    </div>
+
+    <button id="start-btn" type="button" class="game-btn btn-start btn-center-half">เข้าใจแล้ว เริ่มเกมบิงโก</button>
+  </div>
+
+  <!-- 2. หน้าเตรียมเริ่มเกม (แสดงระหว่างที่ซาว Start game กำลังเล่นอยู่) -->
+  <div id="starting-screen" class="container starting-screen-box text-center hidden">
+    <h1 id="starting-message" class="starting-heading" tabindex="0">เตรียมตัว</h1>
+  </div>
+
+  <!-- 3. หน้ากระดานแข่งขันหลัก (Game Screen — แสดงเฉพาะกระดาน 5x5 ของผู้เล่น ไม่แสดงเลขของบอร์ด) -->
+  <div id="game-screen" class="container hidden">
+    <p id="round-title" class="match-heading" tabindex="0">รอบที่ 1 จาก 3</p>
+
+    <!-- กล่องแสดงตัวเลขที่กำลังขานและเวลานับถอยหลัง 10 วินาที -->
+    <div class="caller-highlight-box">
+      <div id="called-ball-text" class="called-ball-display" tabindex="0">
+        เลขที่ขาน: รอขานตัวเลข...
+      </div>
+      <div id="timer-display" class="timer-badge" aria-hidden="true">
+        เวลาวาง: 10 วินาที
+      </div>
+    </div>
+
+    <!-- แถบสถานะบรรทัดเดียวให้อ่านรวดเดียวด้วย Screen Reader ตามรูปแบบเกมมวยปล้ำ -->
+    <div class="status-stack">
+      <div id="score-status-card" class="status-card status-card-player" tabindex="0">
+        <p id="score-status-line">คะแนนรอบ (ชนะ 2 ใน 3): คุณชนะ 0 รอบ | บอร์ดชนะ 0 รอบ</p>
+      </div>
+
+      <div id="opponent-sound-card" class="status-card status-card-bot" tabindex="0">
+        <p id="bot-hidden-status-line">สถานะคู่แข่ง (บอร์ด): ซ่อนตัวเลขอยู่ (วางตัวเลขแล้ว 1 ช่อง)</p>
+      </div>
+    </div>
+
+    <!-- ตารางกระดานบิงโก 5x5 ของผู้เล่น (1 กระดาน) -->
+    <section class="board-panel" aria-labelledby="heading-player-board">
+      <div class="board-panel-header">
+        <h2 id="heading-player-board">กระดานบิงโกของคุณ (5 × 5)</h2>
+        <span id="player-line-status" class="board-line-badge">ทำครบแล้ว 0 / 2 เส้น</span>
+      </div>
+
+      <div class="bingo-col-headers" aria-hidden="true">
+        <span>B</span>
+        <span>I</span>
+        <span>N</span>
+        <span>G</span>
+        <span>O</span>
+      </div>
+
+      <div
+        id="player-bingo-table"
+        class="bingo-css-grid"
+        role="application"
+      ></div>
+
+      <p class="kbd-guide-line">
+        ลูกศรซ้าย-ขวา: เลือกคอลัมน์ B I N G O | ลูกศรขึ้น-ลง: เลือกแถว 1–5 | Enter: วางตัวเลขบนกระดาน
+      </p>
+    </section>
+
+    <!-- ข้อความสถานะล่าสุดและประวัติการขาน -->
+    <div class="status-card" style="margin-bottom: 12px;" tabindex="0">
+      <p>สถานะล่าสุด: <span id="live-status-display">เตรียมพร้อมเริ่มรอบ</span></p>
+    </div>
+
+    <div id="battle-log" class="log-box" aria-hidden="true"></div>
+  </div>
+
+  <!-- 4. หน้าสรุปผลเกมเมื่อแพ้หรือชนะการแข่งขัน (Result Screen — อิงการวาง Heading และปุ่มตามโค้ดเกมมวยปล้ำ) -->
+  <div id="result-screen" class="container text-center hidden">
+    <h1 id="result-title" class="result-heading" tabindex="0"></h1>
+    <p id="result-message" class="result-body" tabindex="0"></p>
+    <button id="restart-btn" type="button" class="game-btn btn-restart btn-center-half">เล่นใหม่อีกครั้ง</button>
+  </div>
+
+  <!-- โหลดโมดูลระบบทั้งหมด -->
+  <script src="./config.js?v=7"></script>
+  <script src="./js/speechSystem.js?v=7"></script>
+  <script src="./js/ballDrawSystem.js?v=7"></script>
+  <script src="./js/boardSystem.js?v=7"></script>
+  <script src="./js/winCheckerSystem.js?v=7"></script>
+  <script src="./js/botSystem.js?v=7"></script>
+  <script src="./js/turnSystem.js?v=7"></script>
+  <script src="./js/gameManager.js?v=7"></script>
+</body>
+</html>

@@ -1,0 +1,467 @@
+/**
+ * ระบบจัดการรอบการแข่งขันและระบบขานตัวเลข (TurnSystem)
+ * - กดเริ่มเกม -> เล่นซาว Start game พร้อมแสดงข้อความ "เตรียมตัว" ให้ Screen Reader อ่าน
+ * - เมื่อซาว Start game จบและเข้าสู่ตาราง (Focus Mode) ระบบจะขานตัวเลขแรกทันทีด้วยไฟล์เสียงใน Audio/calls/
+ * - มีเวลาประมาณ 10 วินาทีต่อหมายเลข เมื่อครบ 10 วินาทีระบบขานตัวเลขถัดไปทันที
+ * - แข่งขันระบบชนะ 2 ใน 3 รอบ:
+ *   - รอบที่ยังไม่ตัดสินแชมป์รวม (รอบที่ 1 หรือ รอบที่ 2 ที่เสมอกัน 1-1):
+ *     - ผู้เล่นชนะรอบ -> เล่นซาว Win 1.wav
+ *     - ผู้เล่นแพ้รอบ -> เล่นซาว No2.wav
+ *   - รอบที่ตัดสินผลแพ้ชนะรวมแล้ว (ชนะ/แพ้ 2 รอบติดในรอบ 2 หรือจบรอบตัดสินที่ 3):
+ *     - ไม่เล่น Win 1 หรือ No2 ซ้ำ แต่เข้าหน้าสรุปเกมและเล่นซาว Win.mp3 หรือ Lose.mp3 ทันที
+ */
+(function () {
+  "use strict";
+
+  const CALL_WINDOW_SECONDS = 10;
+  const CALL_WINDOW_MS = CALL_WINDOW_SECONDS * 1000;
+
+  class TurnSystem {
+    constructor(deps) {
+      this.ballDrawSystem = deps.ballDrawSystem;
+      this.boardSystem = deps.boardSystem;
+      this.winCheckerSystem = deps.winCheckerSystem;
+      this.botSystem = deps.botSystem;
+      this.speechSystem = deps.speechSystem;
+
+      this.onScreenChanged = deps.onScreenChanged || function () {};
+      this.onStatusUpdated = deps.onStatusUpdated || function () {};
+      this.onCellPlaced = deps.onCellPlaced || function () {};
+      this.onLogEvent = deps.onLogEvent || function () {};
+
+      // PRE_GAME | STARTING_INTRO | ROUND_READY | ROUND_PLAYING | ROUND_INTERMISSION | GAME_OVER
+      this.phase = "PRE_GAME";
+      this.matchToken = 0;
+      this.roundToken = 0;
+
+      this.currentRound = 1;
+      this.maxRounds = 3;
+      this.playerRoundWins = 0;
+      this.botRoundWins = 0;
+
+      this.playerBoard = null;
+      this.botBoard = null;
+
+      this.currentCalledBall = null;
+      this.secondsRemaining = CALL_WINDOW_SECONDS;
+      this.botPlacedThisBall = false;
+      this.botTotalPlacedInRound = 1;
+
+      this._ballTimeoutId = null;
+      this._countdownIntervalId = null;
+      this._botTimeoutId = null;
+
+      this.matchWinner = null; // "PLAYER" | "BOT" | null
+      this.resultTitleText = "";
+      this.resultMessageText = "";
+      this.lastOutcomeSummary = "ยังไม่ได้เริ่มเกม";
+    }
+
+    _clearRoundTimers() {
+      if (this._ballTimeoutId) {
+        window.clearTimeout(this._ballTimeoutId);
+        this._ballTimeoutId = null;
+      }
+      if (this._countdownIntervalId) {
+        window.clearInterval(this._countdownIntervalId);
+        this._countdownIntervalId = null;
+      }
+      if (this._botTimeoutId) {
+        window.clearTimeout(this._botTimeoutId);
+        this._botTimeoutId = null;
+      }
+    }
+
+    initPreGame(shouldAnnounceReturn) {
+      this.matchToken++;
+      this.roundToken++;
+      this._clearRoundTimers();
+      this.speechSystem.stopAllAudio();
+
+      this.phase = "PRE_GAME";
+      this.currentRound = 1;
+      this.playerRoundWins = 0;
+      this.botRoundWins = 0;
+      this.currentCalledBall = null;
+      this.secondsRemaining = CALL_WINDOW_SECONDS;
+      this.matchWinner = null;
+      this.resultTitleText = "";
+      this.resultMessageText = "";
+      this.lastOutcomeSummary = "หน้าอธิบายกติกาเกมบิงโก";
+
+      this.playerBoard = this.boardSystem.createBoard("player", "ผู้เล่น");
+      this.botBoard = this.boardSystem.createBoard("bot", "บอร์ด");
+
+      this.onScreenChanged({
+        rebuildBoard: false,
+        focusTarget: shouldAnnounceReturn ? "INTRO_START_BTN" : "INTRO_TOP"
+      });
+
+      if (shouldAnnounceReturn) {
+        window.setTimeout(() => {
+          this.speechSystem.announce(
+            "กลับสู่หน้าจอหลัก กดปุ่ม Enter เพื่อเริ่มเกมบิงโก",
+            false
+          );
+        }, 160);
+      }
+    }
+
+    /**
+     * เมื่อกดปุ่ม "เข้าใจแล้ว เริ่มเกมบิงโก":
+     * - แสดงข้อความ "เตรียมตัว" และให้โปรแกรม Screen Reader อ่านคำว่า "เตรียมตัว"
+     * - เล่นซาว Start game จนจบ
+     * - เมื่อเข้าสู่ตาราง Focus Mode แล้ว ให้ระบบขานตัวเลขแรกไปเลยทันที
+     */
+    async beginMatchWithStartSound() {
+      if (this.phase === "STARTING_INTRO") return;
+      const mToken = ++this.matchToken;
+      this._clearRoundTimers();
+      this.speechSystem.stopAllAudio();
+
+      this.currentRound = 1;
+      this.playerRoundWins = 0;
+      this.botRoundWins = 0;
+      this.matchWinner = null;
+      this.currentCalledBall = null;
+
+      this.phase = "STARTING_INTRO";
+      this.lastOutcomeSummary = "เตรียมตัว";
+      this.onScreenChanged({
+        rebuildBoard: false,
+        focusTarget: "STARTING_BANNER"
+      });
+
+      // ให้โปรแกรม Screen Reader อ่านคำว่า "เตรียมตัว" ขณะซาว Start game กำลังเล่น
+      window.setTimeout(() => {
+        if (this.matchToken === mToken) {
+          this.speechSystem.announce("เตรียมตัว", false);
+        }
+      }, 80);
+
+      await this.speechSystem.playSound("startGame", true);
+      if (this.matchToken !== mToken) return;
+
+      // เปิดเพลงพื้นหลัง Sound game ความดัง 15% แล้วเข้าสู่รอบที่ 1 และขานตัวเลขแรกทันที
+      this.speechSystem.startBackgroundMusic();
+      await this.startRound(1, mToken, true);
+    }
+
+    /**
+     * เริ่มรอบการแข่งขัน (รอบที่ 1 ขานตัวเลขแรกทันทีหลังเข้า Focus Mode)
+     */
+    async startRound(roundNum, mToken, callImmediately) {
+      if (mToken !== this.matchToken) return;
+      this._clearRoundTimers();
+      const rToken = ++this.roundToken;
+
+      this.currentRound = roundNum;
+      this.ballDrawSystem.reset();
+      this.playerBoard = this.boardSystem.createBoard("player", "ผู้เล่น");
+      this.botBoard = this.boardSystem.createBoard("bot", "บอร์ด");
+      this.currentCalledBall = null;
+      this.secondsRemaining = CALL_WINDOW_SECONDS;
+      this.botPlacedThisBall = false;
+      this.botTotalPlacedInRound = 1;
+
+      this.phase = "ROUND_PLAYING";
+      this.lastOutcomeSummary = `รอบที่ ${roundNum} จาก 3`;
+      this.onLogEvent(`=== เริ่มรอบที่ ${roundNum} จาก 3 ===`);
+
+      // สร้างตาราง 5x5 ใหม่และโฟกัสช่องกลางตารางเพื่อให้เข้า Focus Mode ทันที
+      this.onScreenChanged({
+        rebuildBoard: true,
+        focusTarget: "BOARD_CENTER"
+      });
+
+      if (callImmediately) {
+        // รอเสี้ยววินาทีให้ Focus Mode จับช่องตารางเสร็จ แล้วขานตัวเลขแรกทันที
+        await this.speechSystem.waitMs(350);
+      } else {
+        const nextRoundNotice =
+          roundNum === 3
+            ? "เริ่มรอบตัดสินที่ 3"
+            : `เริ่มรอบที่ ${roundNum}`;
+        this.speechSystem.announce(nextRoundNotice);
+        await this.speechSystem.waitMs(1800);
+      }
+
+      if (this.matchToken !== mToken || this.roundToken !== rToken) return;
+      this._callNextBall(mToken, rToken);
+    }
+
+    /**
+     * ขานตัวเลขถัดไปด้วยไฟล์เสียงที่ตัดต่อจาก bingo_B1_to_O75_5s และจับเวลา 10 วินาที
+     */
+    _callNextBall(mToken, rToken) {
+      if (
+        this.matchToken !== mToken ||
+        this.roundToken !== rToken ||
+        this.phase !== "ROUND_PLAYING"
+      ) {
+        return;
+      }
+
+      this._clearRoundTimers();
+
+      if (this.ballDrawSystem.isDeckEmpty()) {
+        const pEval = this.winCheckerSystem.evaluateBoard(this.playerBoard);
+        const bEval = this.winCheckerSystem.evaluateBoard(this.botBoard);
+        const winner = pEval.totalLines >= bEval.totalLines ? "PLAYER" : "BOT";
+        const rep = winner === "PLAYER" ? pEval : bEval;
+        this._handleRoundEnd(winner, rep, mToken, rToken);
+        return;
+      }
+
+      const ball = this.ballDrawSystem.callNextNumber();
+      this.currentCalledBall = ball;
+      this.secondsRemaining = CALL_WINDOW_SECONDS;
+      this.botPlacedThisBall = false;
+
+      this.lastOutcomeSummary = `ขานตัวเลข ${ball.displayLabel}`;
+      this.onLogEvent(`ขานตัวเลขครั้งที่ ${ball.callOrder}: ${ball.displayLabel}`);
+      this.onStatusUpdated();
+
+      // เล่นไฟล์เสียงขานตัวเลข (เช่น Audio/calls/B5.mp3)
+      this.speechSystem.playBallCall(
+        ball.displayLabel,
+        `ขานตัวเลข ${ball.spokenLabel}`
+      );
+
+      // ตรวจสอบว่าบอร์ดมีเลขนี้หรือไม่ หากมี บอร์ดจะใช้เวลาหาแล้ววางพร้อมเสียง Yes.mp3
+      const botPlan = this.botSystem.planPlacementForCalledBall(
+        this.botBoard,
+        ball.number,
+        this.boardSystem
+      );
+      if (botPlan) {
+        this._botTimeoutId = window.setTimeout(() => {
+          if (
+            this.matchToken !== mToken ||
+            this.roundToken !== rToken ||
+            this.phase !== "ROUND_PLAYING" ||
+            !this.currentCalledBall ||
+            this.currentCalledBall.number !== ball.number
+          ) {
+            return;
+          }
+
+          const placed = this.boardSystem.placeCell(
+            this.botBoard,
+            botPlan.row,
+            botPlan.col
+          );
+          if (placed) {
+            this.botPlacedThisBall = true;
+            this.botTotalPlacedInRound = this.botBoard.placedCount;
+            this.speechSystem.playPlacementSound();
+            this.onLogEvent("บอร์ดวางตัวเลขลงบนกระดานของบอร์ดแล้ว 1 ช่อง");
+            this.onStatusUpdated();
+
+            const botEval = this.winCheckerSystem.evaluateBoard(this.botBoard);
+            if (botEval.isWinner) {
+              this._handleRoundEnd("BOT", botEval, mToken, rToken);
+            }
+          }
+        }, botPlan.delayMs);
+      }
+
+      this._countdownIntervalId = window.setInterval(() => {
+        if (
+          this.matchToken !== mToken ||
+          this.roundToken !== rToken ||
+          this.phase !== "ROUND_PLAYING"
+        ) {
+          return;
+        }
+        this.secondsRemaining = Math.max(0, this.secondsRemaining - 1);
+        this.onStatusUpdated();
+      }, 1000);
+
+      this._ballTimeoutId = window.setTimeout(() => {
+        if (
+          this.matchToken !== mToken ||
+          this.roundToken !== rToken ||
+          this.phase !== "ROUND_PLAYING"
+        ) {
+          return;
+        }
+        this._callNextBall(mToken, rToken);
+      }, CALL_WINDOW_MS);
+    }
+
+    /**
+     * เมื่อผู้เล่นกด Enter บนช่องตาราง (row, col) เพื่อวางตัวเลข
+     */
+    playerTryPlaceCell(row, col) {
+      if (this.phase !== "ROUND_PLAYING" || !this.currentCalledBall) {
+        return;
+      }
+
+      const cell =
+        this.playerBoard &&
+        this.playerBoard.grid[row] &&
+        this.playerBoard.grid[row][col];
+      if (!cell) return;
+
+      const activeBall = this.currentCalledBall;
+
+      if (cell.isFree || cell.marked) {
+        this.speechSystem.announce(`select ${cell.label}`, false);
+        return;
+      }
+
+      if (cell.number !== activeBall.number) {
+        this.speechSystem.announce(
+          `ไม่ใช่เลขที่ขาน ตอนนี้ขาน ${activeBall.displayLabel}`,
+          false
+        );
+        return;
+      }
+
+      const placedOk = this.boardSystem.placeCell(this.playerBoard, row, col);
+      if (!placedOk) return;
+
+      this.speechSystem.playPlacementSound();
+
+      const playerEval = this.winCheckerSystem.evaluateBoard(this.playerBoard);
+      this.onCellPlaced(row, col, cell, playerEval);
+      this.onLogEvent(`คุณวางตัวเลข ${cell.label} สำเร็จ`);
+      this.onStatusUpdated();
+
+      if (playerEval.isWinner) {
+        this._handleRoundEnd("PLAYER", playerEval, this.matchToken, this.roundToken);
+        return;
+      }
+
+      if (playerEval.totalLines === 1 && !this.playerBoard.announcedOneLine) {
+        this.playerBoard.announcedOneLine = true;
+        const msg = `select ${cell.label} ครบ 1 เส้นแล้ว เหลืออีก 1 เส้นเพื่อชนะรอบนี้`;
+        this.lastOutcomeSummary = msg;
+        this.onStatusUpdated();
+        this.speechSystem.announce(msg);
+      } else {
+        const msg = `select ${cell.label}`;
+        this.lastOutcomeSummary = msg;
+        this.onStatusUpdated();
+        this.speechSystem.announce(msg);
+      }
+    }
+
+    /**
+     * จัดการเมื่อจบรอบการแข่งขัน:
+     * - หากยังไม่ได้ผู้ชนะครบ 2 ใน 3 รอบ:
+     *   - ผู้เล่นชนะรอบ -> เล่น Win 1.wav
+     *   - ผู้เล่นแพ้รอบ -> เล่น No2.wav
+     * - หากได้ผู้ชนะครบ 2 ใน 3 รอบแล้ว (ชนะ/แพ้ 2 รอบติดกัน หรือจบรอบที่ 3):
+     *   - ข้ามเสียงจบรอบ (ไม่เล่น No2 หรือ Win 1) และไปหน้าสรุปผลเล่น Lose.mp3 หรือ Win.mp3 ทันที!
+     */
+    async _handleRoundEnd(roundWinner, winReport, mToken, rToken) {
+      if (this.matchToken !== mToken || this.roundToken !== rToken) return;
+      if (this.phase !== "ROUND_PLAYING") return;
+
+      this._clearRoundTimers();
+      this.speechSystem.stopBallCallAudio();
+      this.phase = "ROUND_INTERMISSION";
+      this.roundToken++;
+
+      const finishedRound = this.currentRound;
+      if (roundWinner === "PLAYER") {
+        this.playerRoundWins++;
+      } else {
+        this.botRoundWins++;
+      }
+
+      const isMatchDecided =
+        this.playerRoundWins >= 2 || this.botRoundWins >= 2;
+
+      if (isMatchDecided) {
+        const overallWinner = this.playerRoundWins >= 2 ? "PLAYER" : "BOT";
+        this._showMatchResultScreen(overallWinner, winReport, finishedRound, mToken);
+        return;
+      }
+
+      // กรณียังต้องแข่งรอบถัดไป (จบรอบที่ 1 หรือจบรอบที่ 2 เสมอกัน 1 ต่อ 1)
+      const roundSfxKey = roundWinner === "PLAYER" ? "win1" : "no2";
+      let intermissionMsg = "";
+
+      if (
+        finishedRound === 2 &&
+        this.playerRoundWins === 1 &&
+        this.botRoundWins === 1
+      ) {
+        if (roundWinner === "PLAYER") {
+          intermissionMsg =
+            "บิงโก คุณชนะในรอบที่ 2 ต่างฝ่ายต่างชนะคนละ 1 รอบ เสมอกัน 1 ต่อ 1 ต้องไปตัดสินในรอบที่ 3";
+        } else {
+          intermissionMsg =
+            "บอร์ดวางครบสองเส้นก่อน คุณแพ้ในรอบที่ 2 ต่างฝ่ายต่างชนะคนละ 1 รอบ เสมอกัน 1 ต่อ 1 ต้องไปตัดสินในรอบที่ 3";
+        }
+      } else {
+        if (roundWinner === "PLAYER") {
+          intermissionMsg = `บิงโก คุณชนะในรอบที่ ${finishedRound} คะแนนตอนนี้ คุณ ${this.playerRoundWins} บอร์ด ${this.botRoundWins} เตรียมเข้าสู่รอบที่ ${finishedRound + 1}`;
+        } else {
+          intermissionMsg = `บอร์ดวางครบสองเส้นก่อน คุณแพ้ในรอบที่ ${finishedRound} คะแนนตอนนี้ คุณ ${this.playerRoundWins} บอร์ด ${this.botRoundWins} เตรียมเข้าสู่รอบที่ ${finishedRound + 1}`;
+        }
+      }
+
+      this.lastOutcomeSummary = intermissionMsg;
+      this.onLogEvent(intermissionMsg);
+      this.onStatusUpdated();
+      this.speechSystem.announce(intermissionMsg);
+
+      await Promise.all([
+        this.speechSystem.playSound(roundSfxKey, true),
+        this.speechSystem.waitMs(5200)
+      ]);
+      if (this.matchToken !== mToken) return;
+
+      await this.startRound(finishedRound + 1, mToken, false);
+    }
+
+    _showMatchResultScreen(overallWinner, lastWinReport, finishedRound, mToken) {
+      if (this.matchToken !== mToken) return;
+      this.speechSystem.stopBackgroundMusic();
+      this.speechSystem.stopBallCallAudio();
+
+      this.phase = "GAME_OVER";
+      this.matchWinner = overallWinner;
+
+      if (overallWinner === "PLAYER") {
+        this.resultTitleText = "บิงโก! คุณชนะการแข่งขัน";
+        if (this.botRoundWins === 0) {
+          this.resultMessageText = `ยอดเยี่ยมมาก! คุณเอาชนะบอร์ด 2 รอบติดกัน (คะแนน ${this.playerRoundWins} ต่อ ${this.botRoundWins} รอบ) ปิดเกมด้วย${lastWinReport.winPatternDescription} คว้าแชมป์บิงโกไปครอง!`;
+        } else {
+          this.resultMessageText = `สุดยอด! คุณเฉือนเอาชนะบอร์ดในรอบตัดสินที่ ${finishedRound} (คะแนนรวม ${this.playerRoundWins} ต่อ ${this.botRoundWins} รอบ) ปิดเกมด้วย${lastWinReport.winPatternDescription} คว้าแชมป์บิงโกไปครอง!`;
+        }
+        this.onScreenChanged({
+          rebuildBoard: false,
+          focusTarget: "RESULT_RESTART_BTN"
+        });
+        this.speechSystem.playSound("win", false);
+      } else {
+        this.resultTitleText = "จบเกม คุณพ่ายแพ้การแข่งขัน";
+        if (this.playerRoundWins === 0) {
+          this.resultMessageText = `บอร์ดวางตัวเลขครบ 2 เส้นก่อนและชนะ 2 รอบติดกัน (คะแนน ${this.playerRoundWins} ต่อ ${this.botRoundWins} รอบ) ลองแก้มือใหม่อีกครั้งในรอบหน้านะ`;
+        } else {
+          this.resultMessageText = `น่าเสียดาย! บอร์ดชิงวางตัวเลขครบ 2 เส้นก่อนในรอบตัดสินที่ ${finishedRound} (คะแนนรวม ${this.playerRoundWins} ต่อ ${this.botRoundWins} รอบ) ลองท้าดวลใหม่อีกครั้งนะ`;
+        }
+        this.onScreenChanged({
+          rebuildBoard: false,
+          focusTarget: "RESULT_RESTART_BTN"
+        });
+        this.speechSystem.playSound("lose", false);
+      }
+
+      const summarySpeech = `${this.resultTitleText} ${this.resultMessageText}`;
+      window.setTimeout(() => {
+        if (this.phase === "GAME_OVER" && this.matchToken === mToken) {
+          this.speechSystem.announce(summarySpeech, false);
+        }
+      }, 180);
+    }
+  }
+
+  window.BingoModules = window.BingoModules || {};
+  window.BingoModules.TurnSystem = TurnSystem;
+})();

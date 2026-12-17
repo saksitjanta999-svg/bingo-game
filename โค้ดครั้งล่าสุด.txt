@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เกมมวยปล้ำ ศึกชิงแชมป์โลก (แนวกลยุทธ์)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@400;700&display=swap');
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #111827;
+            color: #f3f4f6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 16px;
+        }
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background-color: #1f2937;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            border: 2px solid #374151;
+        }
+        :focus {
+            outline: 4px solid #3b82f6;
+            outline-offset: 4px;
+        }
+        .game-btn {
+            @apply px-4 py-3 font-bold rounded-lg shadow-md transition-colors duration-200 text-base md:text-lg w-full flex flex-col items-center justify-center text-center;
+        }
+        .btn-strike { @apply bg-blue-600 text-white hover:bg-blue-700; }
+        .btn-heavy { @apply bg-orange-600 text-white hover:bg-orange-700; }
+        .btn-grapple { @apply bg-purple-600 text-white hover:bg-purple-700; }
+        .btn-weapon { @apply bg-gray-600 text-white hover:bg-gray-700; }
+        .btn-defend { @apply bg-teal-600 text-white hover:bg-teal-700; }
+        .btn-disabled { @apply bg-gray-700 text-gray-500 cursor-not-allowed; }
+        
+        .log-box {
+            background-color: #000000;
+            border: 2px solid #4b5563;
+            height: 250px;
+            overflow-y: auto;
+            border-radius: 8px;
+            padding: 16px;
+            font-size: 1.125rem;
+            line-height: 1.75;
+        }
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border-width: 0;
+        }
+        .status-card {
+            background-color: #374151;
+            padding: 12px;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Area สำหรับ Screen Reader -->
+    <div id="sr-announcer" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
+
+    <!-- Intro Screen -->
+    <div id="intro-screen" class="container text-center">
+        <h1 class="text-4xl font-bold mb-6 text-red-500" tabindex="0">ศึกมวยปล้ำ ชิงแชมป์โลก</h1>
+        
+        <div class="text-left space-y-4 mb-8 text-lg" tabindex="0">
+            <p>ยินดีต้อนรับสู่สังเวียนมวยปล้ำแบบผลัดกันโจมตีเชิงกลยุทธ์ นี่ไม่ใช่แค่การกดโจมตี แต่คือการวัดใจกับคู่ต่อสู้!</p>
+            <ul class="list-disc list-inside ml-4 space-y-2">
+                <li>คุณต้องเอาชนะคู่ต่อสู้ 3 คนติดต่อกัน พลังชีวิต (HP) ฝ่ายไหนเหลือ 0 ก่อนคือผู้แพ้</li>
+                <li><strong>การวัดใจ:</strong> เมื่อศัตรูโจมตี คุณต้องเลือกว่าจะ ตั้งการ์ด ฉากหลบ สวนกลับ หรือ หลบแล้วสวนกลับ</li>
+            </ul>
+            <p class="text-yellow-400 font-bold mt-4">หมายเหตุ: เนื้อหาของเกมมีความรุนแรง ผู้เล่นที่มีอายุน้อยกว่า 20 ปีควรได้รับคำแนะนำ</p>
+        </div>
+
+        <button id="start-btn" class="game-btn bg-green-600 hover:bg-green-700 w-full md:w-1/2 mx-auto">เข้าใจแล้ว เข้าสู่สังเวียน</button>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="game-screen" class="container hidden flex flex-col">
+        <p id="match-title" class="text-2xl font-bold mb-4 text-center text-yellow-400" tabindex="0">แมตช์ที่ 1</p>
+
+        <!-- Status Cards -->
+        <div class="flex flex-col gap-3 mb-6">
+            <!-- Player Status (บรรทัดเดียวกันให้อ่านรวดเดียว) -->
+            <div id="player-status" class="status-card border border-blue-500" tabindex="0">
+                <p class="font-bold text-lg">คุณ (ผู้เล่น) HP: <span id="p-hp" class="text-green-400">1000</span></p>
+            </div>
+            
+            <!-- Enemy Status (บรรทัดเดียวกันให้อ่านรวดเดียว) -->
+            <div id="enemy-status" class="status-card border border-red-500" tabindex="0">
+                <p class="font-bold text-lg"><span id="e-name" class="text-red-400">คู่ต่อสู้</span> HP: <span id="e-hp" class="text-green-400">1000</span></p>
+            </div>
+        </div>
+
+        <!-- Log -->
+        <div class="mb-6">
+            <div id="battle-log" class="log-box" aria-hidden="true"></div>
+        </div>
+
+        <!-- Action Panel (Dynamic) -->
+        <div id="action-panel" class="bg-gray-800 p-4 rounded-lg border border-gray-600">
+            <p id="panel-title" class="text-xl font-bold mb-4 text-center">เลือกการกระทำ</p>
+            
+            <!-- โหมดโจมตี -->
+            <div id="attack-mode" class="hidden">
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">
+                    <button class="game-btn btn-strike" onclick="playerAction('punch')">ต่อย</button>
+                    <button class="game-btn btn-strike" onclick="playerAction('kick')">เตะก้านคอ</button>
+                    <button class="game-btn btn-heavy" onclick="playerAction('clothesline')">โคลทส์ไลน์</button>
+                    <button class="game-btn btn-weapon" onclick="playerAction('chair')">เก้าอี้ฟาด</button>
+                    <button class="game-btn btn-weapon" onclick="playerAction('trashcan')">ถังขยะทุ่ม</button>
+                    <button class="game-btn btn-weapon" onclick="playerAction('wood')">ไม้หน้า 3 ฟาด</button>
+                </div>
+            </div>
+
+            <!-- โหมดป้องกัน (เมื่อศัตรูโจมตี) -->
+            <div id="defend-mode" class="grid grid-cols-2 md:grid-cols-4 gap-3 hidden">
+                <p id="enemy-telegraph" class="col-span-2 md:col-span-4 text-center font-bold text-red-400 mb-2 text-xl"></p>
+                
+                <button class="game-btn btn-defend py-6" onclick="playerDefend('guard')">ตั้งการ์ด (Guard)</button>
+                <button class="game-btn btn-defend py-6" onclick="playerDefend('dodge')">ฉากหลบ (Dodge)</button>
+                <button class="game-btn bg-red-700 hover:bg-red-800 text-white py-6" onclick="playerDefend('counter')">สวนกลับ (Counter)</button>
+                <button class="game-btn bg-indigo-600 hover:bg-indigo-700 text-white py-6" onclick="playerDefend('dodge_counter')">หลบแล้วสวนกลับ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Result Screen -->
+    <div id="result-screen" class="container hidden text-center">
+        <h1 id="result-title" class="text-5xl font-bold mb-6" tabindex="0"></h1>
+        <p id="result-message" class="text-2xl mb-8" tabindex="0"></p>
+        <button id="restart-btn" class="game-btn bg-blue-600 hover:bg-blue-700 w-full md:w-1/2 mx-auto">เล่นใหม่อีกครั้ง</button>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // UI Elements
+            const screens = {
+                intro: document.getElementById('intro-screen'),
+                game: document.getElementById('game-screen'),
+                result: document.getElementById('result-screen')
+            };
+            const ui = {
+                log: document.getElementById('battle-log'),
+                sr: document.getElementById('sr-announcer'),
+                pHP: document.getElementById('p-hp'),
+                eHP: document.getElementById('e-hp'),
+                eName: document.getElementById('e-name'),
+                pStatusCard: document.getElementById('player-status'),
+                eStatusCard: document.getElementById('enemy-status'),
+                atkMode: document.getElementById('attack-mode'),
+                defMode: document.getElementById('defend-mode'),
+                panelTitle: document.getElementById('panel-title'),
+                eTelegraph: document.getElementById('enemy-telegraph'),
+                startBtn: document.getElementById('start-btn'),
+                restartBtn: document.getElementById('restart-btn')
+            };
+
+            const MAX_HP = 1000;
+            
+            let state = {
+                match: 0,
+                player: { hp: MAX_HP },
+                enemy: { hp: MAX_HP },
+                enemyIntent: null,
+                isPlayerTurn: false,
+                isProcessing: false
+            };
+
+            const opponents = [
+                { name: "พยัคฆ์ทมิฬ จอห์นสัน", style: "บ้าพลัง ชอบทุ่ม" },
+                { name: "ไอ้แมงมุมพิษ ทารันทูล่า", style: "รวดเร็ว ชอบใช้อาวุธ" },
+                { name: "แชมป์เปี้ยน อเล็กซานเดอร์", style: "สมดุล ไร้จุดอ่อน" }
+            ];
+
+            // ฐานข้อมูลกระบวนท่าทั้งหมด (ลบท่าไม้ตายออก)
+            const actions = {
+                punch: { name: "ต่อย", type: "strike", dmg: 15 },
+                kick: { name: "เตะก้านคอ", type: "strike", dmg: 50 },
+                clothesline: { name: "วิ่งโคลทส์ไลน์", type: "heavy", dmg: 100 },
+                chair: { name: "เก้าอี้เหล็กฟาดหัว", type: "weapon", dmg: 150 },
+                trashcan: { name: "เอาถังขยะทุ่มใส่", type: "weapon", dmg: 300 },
+                wood: { name: "ใช้ไม้หน้า 3 ฟาด", type: "weapon", dmg: 200 }
+            };
+
+            const enemyAttackPool = ['punch', 'kick', 'clothesline', 'chair', 'trashcan', 'wood'];
+
+            const announce = (msg) => {
+                const cleanMsg = msg.replace(/[*!>]/g, '');
+                ui.sr.textContent = '';
+                setTimeout(() => { ui.sr.textContent = cleanMsg; }, 50);
+                
+                const p = document.createElement('p');
+                p.textContent = cleanMsg;
+                p.className = "mb-2 border-b border-gray-800 pb-2";
+                ui.log.appendChild(p);
+                ui.log.scrollTop = ui.log.scrollHeight;
+            };
+
+            const updateUI = () => {
+                state.player.hp = Math.max(0, state.player.hp);
+                state.enemy.hp = Math.max(0, state.enemy.hp);
+
+                ui.pHP.textContent = state.player.hp;
+                ui.eHP.textContent = state.enemy.hp;
+            };
+
+            const checkWinCondition = () => {
+                if(state.enemy.hp <= 0) {
+                    state.match++;
+                    if(state.match >= opponents.length) {
+                        endGame(true);
+                    } else {
+                        announce(`น็อกเอาต์ คุณชนะแมตช์นี้ กำลังเตรียมพบกับผู้ท้าชิงคนต่อไปในอีกสักครู่`);
+                        setTimeout(startMatch, 4500);
+                    }
+                    return true;
+                } else if(state.player.hp <= 0) {
+                    endGame(false);
+                    return true;
+                }
+                return false;
+            };
+
+            const startMatch = () => {
+                const enemy = opponents[state.match];
+                state.player.hp = MAX_HP; 
+                state.enemy.hp = MAX_HP;
+                state.isProcessing = false;
+                
+                ui.eName.textContent = enemy.name;
+                document.getElementById('match-title').textContent = `แมตช์ที่ ${state.match + 1} ชิงแชมป์`;
+                ui.log.innerHTML = "";
+                updateUI();
+
+                announce(`เริ่มแมตช์ที่ ${state.match + 1} คู่ต่อสู้คือ ${enemy.name}`);
+                
+                setTimeout(() => {
+                    if(Math.random() < 0.5) {
+                        startPlayerTurn();
+                    } else {
+                        startEnemyTurn();
+                    }
+                }, 4000);
+            };
+
+            const startPlayerTurn = () => {
+                if(checkWinCondition()) return;
+                state.isPlayerTurn = true;
+                state.isProcessing = false;
+                ui.panelTitle.textContent = "ตาของคุณ เลือกกระบวนท่าโจมตี";
+                ui.defMode.classList.add('hidden');
+                ui.atkMode.classList.remove('hidden');
+                
+                announce("ตาของคุณแล้ว เลือกกระบวนท่าโจมตี");
+                setTimeout(() => {
+                    const firstBtn = ui.atkMode.querySelector('button');
+                    if(firstBtn) firstBtn.focus();
+                }, 100);
+            };
+
+            window.playerAction = (actionKey) => {
+                if(!state.isPlayerTurn || state.isProcessing) return;
+                
+                const act = actions[actionKey];
+
+                state.isProcessing = true;
+                ui.atkMode.classList.add('hidden');
+
+                const enemyDefends = ['guard', 'dodge', 'counter'];
+                const eDef = enemyDefends[Math.floor(Math.random() * enemyDefends.length)];
+                
+                let msg = `คุณใช้ท่า ${act.name} โจมตี คู่ต่อสู้เลือกที่จะ`;
+                let damage = 0;
+
+                if(eDef === 'guard') {
+                    msg += `ตั้งการ์ดป้องกัน `;
+                    if(act.type === 'grapple') {
+                        msg += `แต่การ์ดกันการจับทุ่มไม่ได้ คุณจับเขาทุ่มลงพื้นอย่างจัง `;
+                        damage = act.dmg * 1.5; 
+                    } else if (act.type === 'heavy' || act.type === 'weapon') {
+                        msg += `แต่ท่าของคุณหนักเกินไป ทะลวงการ์ดเข้าไปได้บางส่วน `;
+                        damage = 40;
+                    } else {
+                        msg += `และป้องกันไว้ได้สมบูรณ์แบบ คุณตีไม่เข้าเลย `;
+                        damage = 0;
+                    }
+                } else if (eDef === 'dodge') {
+                    msg += `ฉากหลบ `;
+                    if(act.type === 'heavy' || act.type === 'weapon' || act.type === 'grapple') {
+                        if (Math.random() < 0.5) {
+                            msg += `เขาหลบพ้นอย่างฉิวเฉียด แต่ก็ยังโดนลูกหลงไปนิดหน่อย `;
+                            damage = 10;
+                        } else {
+                            msg += `ท่าของคุณใหญ่และเชื่องช้า เขาหลบพ้นอย่างสวยงาม คุณตีวืด `;
+                            damage = 0;
+                        }
+                    } else {
+                        msg += `แต่คุณเร็วกว่า อัดเข้าเต็มเปา `;
+                        damage = act.dmg;
+                    }
+                } else if (eDef === 'counter') {
+                    msg += `ดักทางสวนกลับ `;
+                    if(act.type === 'strike') {
+                        msg += `เขาปัดการโจมตีของคุณแล้วสวนกลับอย่างแรง คุณเป็นฝ่ายโดนความเสียหายแทน 60 หน่วย `;
+                        state.player.hp -= 60;
+                    } else {
+                        msg += `แต่เขากะจังหวะพลาด โดนท่า ${act.name} ของคุณเข้าไปเต็มเปา ไม่มีข้อแก้ตัว `;
+                        damage = act.dmg;
+                    }
+                }
+
+                state.enemy.hp -= damage;
+                updateUI();
+                
+                let finalMsg = msg;
+                if(damage > 0) {
+                    finalMsg += `สร้างความเสียหาย ${damage} หน่วย คู่ต่อสู้เหลือพลังชีวิต ${Math.max(0, state.enemy.hp)} หน่วย`;
+                } else {
+                    finalMsg += `คู่ต่อสู้ยังคงเหลือพลังชีวิต ${Math.max(0, state.enemy.hp)} หน่วย`;
+                }
+                
+                announce(finalMsg);
+
+                setTimeout(() => {
+                    state.isProcessing = false;
+                    startEnemyTurn();
+                }, 5500); 
+            };
+
+            const startEnemyTurn = () => {
+                if(checkWinCondition()) return;
+                state.isPlayerTurn = false;
+                state.isProcessing = false;
+                
+                const enemy = opponents[state.match];
+
+                const intentKey = enemyAttackPool[Math.floor(Math.random() * enemyAttackPool.length)];
+                state.enemyIntent = intentKey;
+                const act = actions[intentKey];
+                
+                ui.panelTitle.textContent = "ศัตรูกำลังบุก เลือกวิธีป้องกัน";
+                // ไม่มีการบอกคำใบ้ท่าโจมตีของศัตรู
+                ui.eTelegraph.textContent = `${enemy.name} กำลังจะโจมตี!`;
+                ui.atkMode.classList.add('hidden');
+                ui.defMode.classList.remove('hidden');
+
+                announce(`${enemy.name} กำลังจะโจมตี เลือกว่าจะตั้งการ์ด ฉากหลบ สวนกลับ หรือ หลบแล้วสวนกลับ`);
+                
+                setTimeout(() => {
+                    const firstDef = ui.defMode.querySelector('button');
+                    if(firstDef) firstDef.focus();
+                }, 100);
+            };
+
+            window.playerDefend = (defType) => {
+                if(state.isProcessing) return;
+                state.isProcessing = true;
+                ui.defMode.classList.add('hidden');
+
+                const intentKey = state.enemyIntent;
+                const act = actions[intentKey];
+                
+                let msg = `ศัตรูใช้ท่า ${act.name} โจมตี คุณเลือกที่จะ`;
+                let damage = act.dmg;
+
+                if(defType === 'guard') {
+                    msg += `ตั้งการ์ดป้องกัน `;
+                    if (act.type === 'heavy' || act.type === 'weapon') {
+                        msg += `แต่ท่าของศัตรูหนักหน่วงมาก คุณโดนความเสียหายทะลุการ์ดมาครึ่งนึง `;
+                        damage = 40;
+                    } else {
+                        msg += `และบล็อกการโจมตีได้สบายๆ ไม่สะเทือนเลย `;
+                        damage = 0;
+                    }
+                } else if (defType === 'dodge') {
+                    msg += `ฉากหลบ `;
+                    if(act.type === 'heavy' || act.type === 'weapon') {
+                        if (Math.random() < 0.5) {
+                            msg += `คุณหลบพ้นอย่างฉิวเฉียด แต่ก็ยังโดนลูกหลงไปนิดหน่อย `;
+                            damage = 10;
+                        } else {
+                            msg += `คุณหลบหลีกการโจมตีใหญ่ของศัตรูได้อย่างสวยงาม ศัตรูตีวืดไปเอง `;
+                            damage = 0;
+                        }
+                    } else {
+                        msg += `แต่ศัตรูเร็วกว่า ดักทางคุณได้และอัดเข้าเต็มเปา `;
+                        damage = act.dmg;
+                    }
+                } else if (defType === 'counter') {
+                    msg += `ดักทางสวนกลับ `;
+                    if(act.type === 'strike') {
+                        msg += `คุณอ่านขาด ปัดการโจมตีแล้วสวนกลับอย่างจัง ศัตรูโดนความเสียหายแทน 60 หน่วย `;
+                        damage = 0; 
+                        state.enemy.hp -= 60; 
+                    } else {
+                        msg += `แต่กะจังหวะพลาด โดน ${act.name} เข้าเต็มเปาขณะที่คุณเปิดหน้าแลกรับความเสี่ยง `;
+                        damage = act.dmg;
+                    }
+                } else if (defType === 'dodge_counter') {
+                    msg += `หลบแล้วสวนกลับ `;
+                    if(act.type === 'heavy' || act.type === 'weapon') {
+                        msg += `คุณอ่านจังหวะท่าใหญ่ของศัตรูออก หลบหลีกอย่างสวยงามแล้วอัดสวนเข้าเต็มเปา! ศัตรูโดนความเสียหาย 30 หน่วย `;
+                        damage = 0;
+                        state.enemy.hp -= 30;
+                    } else {
+                        msg += `แต่ศัตรูใช้ท่าโจมตีเร็ว ดักจังหวะคุณได้และอัดเข้าเต็มเปา `;
+                        damage = act.dmg;
+                    }
+                }
+
+                state.player.hp -= damage;
+                updateUI();
+                
+                let finalMsg = msg;
+                if(damage > 0) {
+                    finalMsg += `คุณได้รับความเสียหาย ${damage} หน่วย คุณเหลือพลังชีวิต ${Math.max(0, state.player.hp)} หน่วย`;
+                } else {
+                    finalMsg += `คุณไม่ได้รับความเสียหาย คุณเหลือพลังชีวิต ${Math.max(0, state.player.hp)} หน่วย`;
+                }
+                
+                announce(finalMsg);
+
+                setTimeout(() => {
+                    state.isProcessing = false;
+                    startPlayerTurn();
+                }, 5500); 
+            };
+
+            const endGame = (isWin) => {
+                screens.game.classList.add('hidden');
+                screens.result.classList.remove('hidden');
+
+                if(isWin) {
+                    document.getElementById('result-title').textContent = "คุณคือแชมป์เปี้ยนคนใหม่";
+                    document.getElementById('result-title').className = "text-5xl font-bold mb-6 text-green-400";
+                    document.getElementById('result-message').textContent = "กลยุทธ์ของคุณเฉียบขาดมาก โค่นคู่ต่อสู้ลงได้ทั้งหมด ยินดีด้วย";
+                } else {
+                    document.getElementById('result-title').textContent = "น็อกเอาต์ คุณพ่ายแพ้";
+                    document.getElementById('result-title').className = "text-5xl font-bold mb-6 text-red-500";
+                    document.getElementById('result-message').textContent = "คุณถูกอัดจนหมดสภาพ ลองกะจังหวะป้องกันให้ดีกว่านี้ในรอบหน้านะ";
+                }
+
+                announce(document.getElementById('result-title').textContent + " " + document.getElementById('result-message').textContent);
+                setTimeout(() => ui.restartBtn.focus(), 1000);
+            };
+
+            ui.startBtn.addEventListener('click', () => {
+                screens.intro.classList.add('hidden');
+                screens.game.classList.remove('hidden');
+                state.match = 0;
+                startMatch();
+            });
+
+            ui.restartBtn.addEventListener('click', () => {
+                screens.result.classList.add('hidden');
+                screens.intro.classList.remove('hidden');
+                announce("กลับสู่หน้าจอหลัก");
+                setTimeout(() => ui.startBtn.focus(), 500);
+            });
+
+        });
+    </script>
+</body>
+</html>
