@@ -1,19 +1,41 @@
 /**
- * ระบบจัดการเกมและระบบควบคุมคีย์บอร์ดสำหรับ Screen Reader (GameManager)
- * - ช่องที่วางตัวเลขแล้วจะอ่านว่า "select <รหัสตัวเลข>" เช่น "select B2" (ช่องที่ยังไม่วางอ่าน "B2")
- * - เมื่อกดปุ่มลูกศรขึ้น-ลง-ซ้าย-ขวา ชนขอบตารางท้ายคอลัมน์หรือท้ายแถว ระบบจะเงียบทันที (ไม่อ่านข้อความใดๆ)
- *   เพื่อให้ผู้เล่นรู้ได้ทันทีว่าอยู่ขอบสุดของตารางแล้ว
+ * ระบบจัดการเกมและระบบควบคุมคีย์บอร์ด/ทัชสกรีนสำหรับ Screen Reader ทุกแพลตฟอร์ม (GameManager)
+ * - บน Windows (NVDA / JAWS): คงโครงสร้าง CSS Grid + role="application" เดิมไว้ 100%
+ *   อ่านเฉพาะตัวเลข (เช่น "B5") หรือ "select B5" โดยไม่อ่านเลขแถว/เลขคอลัมน์ และเงียบสนิทเมื่อชนขอบตาราง
+ * - บนสมาร์ทโฟน Android (TalkBack) และ iOS/iPadOS (VoiceOver):
+ *   สร้างกระดานเป็น HTML <table> 5 แถว x 5 คอลัมน์ พร้อมปุ่ม <button> ในแต่ละช่อง <td>
+ *   เพื่อให้ 1 นิ้วปัดซ้าย-ขวาสลับคอลัมน์ และ 1 นิ้วปัดขึ้น-ลงสำรวจตัวเลขในคอลัมน์นั้นๆ ได้ตามธรรมชาติ
+ * - หน้าแรกออกแบบคลีน กระชับ พร้อมปุ่ม "อ่านวิธีการเล่น" เปิดหน้าต่างคำอธิบาย (ปิดได้ด้วยปุ่มปิด หรือกดปุ่ม Esc)
  */
 (function () {
   "use strict";
 
-  const COL_HEADERS = [
-    { code: "B", range: "1 ถึง 15" },
-    { code: "I", range: "16 ถึง 30" },
-    { code: "N", range: "31 ถึง 45" },
-    { code: "G", range: "46 ถึง 60" },
-    { code: "O", range: "61 ถึง 75" }
-  ];
+  /**
+   * ตรวจสอบว่าเป็นระบบปฏิบัติการสมาร์ทโฟน/แท็บเล็ต (Android หรือ iOS/iPadOS) หรือไม่
+   * (บน Windows ทุกเครื่องจะได้ค่า false เสมอ เพื่อรักษาการทำงานบน Windows เดิมไว้ 100%)
+   */
+  function detectMobileScreenReaderOS() {
+    // รองรับ query ?mobile=1 สำหรับการจำลองทดสอบบน Browser
+    try {
+      const params = new URLSearchParams(window.location.search || "");
+      if (params.get("mobile") === "1") return true;
+      if (params.get("mobile") === "0") return false;
+    } catch (_) {}
+
+    const ua = navigator.userAgent || "";
+    if (/Android|iPhone|iPad|iPod/i.test(ua)) {
+      return true;
+    }
+    // iPadOS 13+ รายงานตัวเป็น Macintosh ที่มี multi-touch
+    if (
+      /Macintosh/i.test(ua) &&
+      typeof navigator.maxTouchPoints === "number" &&
+      navigator.maxTouchPoints > 1
+    ) {
+      return true;
+    }
+    return false;
+  }
 
   class GameManager {
     constructor() {
@@ -24,10 +46,12 @@
       this.winCheckerSystem = new M.WinCheckerSystem();
       this.botSystem = new M.BotSystem();
 
+      this.isMobileOS = detectMobileScreenReaderOS();
+      this.howToPlayOpen = false;
       this.eventLogs = [];
 
       this.navState = {
-        zone: "INTRO",
+        zone: "INTRO", // "INTRO" | "HOWTO" | "STARTING" | "BOARD" | "RESULT"
         index: 0,
         row: 2,
         col: 2
@@ -64,9 +88,26 @@
     }
 
     _bindButtons() {
+      const howToBtn = document.getElementById("how-to-play-btn");
+      if (howToBtn) {
+        howToBtn.addEventListener("click", () => {
+          this.openHowToPlayModal();
+        });
+      }
+
+      const closeHowToBtn = document.getElementById("close-howto-btn");
+      if (closeHowToBtn) {
+        closeHowToBtn.addEventListener("click", () => {
+          this.closeHowToPlayModal();
+        });
+      }
+
       const startBtn = document.getElementById("start-btn");
       if (startBtn) {
         startBtn.addEventListener("click", () => {
+          this.howToPlayOpen = false;
+          const modal = document.getElementById("how-to-play-modal");
+          if (modal) modal.classList.add("hidden");
           this.eventLogs = [];
           this._renderLogs();
           this.turnSystem.beginMatchWithStartSound();
@@ -83,11 +124,55 @@
       }
     }
 
+    /**
+     * เปิดหน้าต่างอ่านวิธีการเล่น (ซ่อนหน้าแรกชั่วคราวเพื่อไม่ให้การปัดนิ้วบนสมาร์ทโฟนทะลุไปด้านหลัง)
+     */
+    openHowToPlayModal() {
+      if (this.turnSystem.phase !== "PRE_GAME") return;
+      this.howToPlayOpen = true;
+
+      const introScreen = document.getElementById("intro-screen");
+      const modal = document.getElementById("how-to-play-modal");
+      if (introScreen) introScreen.classList.add("hidden");
+      if (modal) modal.classList.remove("hidden");
+
+      window.scrollTo(0, 0);
+      this._focusListZone("HOWTO", 0);
+    }
+
+    /**
+     * ปิดหน้าต่างวิธีการเล่น และกลับมายังหน้าแรกของเกมที่ปุ่ม "อ่านวิธีการเล่น"
+     */
+    closeHowToPlayModal() {
+      if (!this.howToPlayOpen) return;
+      this.howToPlayOpen = false;
+
+      const modal = document.getElementById("how-to-play-modal");
+      const introScreen = document.getElementById("intro-screen");
+      if (modal) modal.classList.add("hidden");
+      if (introScreen && this.turnSystem.phase === "PRE_GAME") {
+        introScreen.classList.remove("hidden");
+      }
+
+      // กลับมาโฟกัสที่ปุ่ม "อ่านวิธีการเล่น" บนหน้าแรก (เลื่อนลงอีก 1 ครั้งจะเป็นปุ่ม "เข้าใจแล้ว เริ่มเกมบิงโก")
+      this._focusListZone("INTRO", 2);
+      this.speechSystem.announce("กลับสู่หน้าแรกของเกม", false);
+    }
+
     _getIntroItems() {
       return [
         document.getElementById("intro-title"),
-        document.getElementById("intro-rules"),
+        document.getElementById("intro-short-desc"),
+        document.getElementById("how-to-play-btn"),
         document.getElementById("start-btn")
+      ].filter(Boolean);
+    }
+
+    _getHowToItems() {
+      return [
+        document.getElementById("howto-modal-title"),
+        document.getElementById("howto-modal-body"),
+        document.getElementById("close-howto-btn")
       ].filter(Boolean);
     }
 
@@ -99,9 +184,15 @@
       ].filter(Boolean);
     }
 
-    _focusIntroOrResultItem(zoneName, index) {
-      const list =
-        zoneName === "INTRO" ? this._getIntroItems() : this._getResultItems();
+    _getListByZone(zoneName) {
+      if (zoneName === "INTRO") return this._getIntroItems();
+      if (zoneName === "HOWTO") return this._getHowToItems();
+      if (zoneName === "RESULT") return this._getResultItems();
+      return [];
+    }
+
+    _focusListZone(zoneName, index) {
+      const list = this._getListByZone(zoneName);
       if (list.length === 0) return;
       const clamped = Math.max(0, Math.min(list.length - 1, index));
       this.navState.zone = zoneName;
@@ -117,10 +208,16 @@
       this.navState.row = row;
       this.navState.col = col;
 
-      document.querySelectorAll("#player-bingo-table [data-cell='true']").forEach((el) => {
-        el.setAttribute("tabindex", el === cellEl ? "0" : "-1");
-      });
-      cellEl.setAttribute("tabindex", "0");
+      // บน Windows ใช้ roving tabindex ตามเดิม; บนสมาร์ทโฟนปล่อยให้ <button> ทุกช่องโฟกัสด้วยการปัดนิ้วได้อิสระ
+      if (!this.isMobileOS) {
+        document
+          .querySelectorAll("#player-bingo-table [data-cell='true']")
+          .forEach((el) => {
+            el.setAttribute("tabindex", el === cellEl ? "0" : "-1");
+          });
+        cellEl.setAttribute("tabindex", "0");
+      }
+
       cellEl.focus({ preventScroll: false });
       return true;
     }
@@ -171,6 +268,17 @@
         "keydown",
         (e) => {
           const key = e.key;
+
+          // รองรับปุ่ม Esc (Escape) เพื่อปิดหน้าต่างวิธีการเล่นได้ทันที
+          if (key === "Escape" || key === "Esc") {
+            if (this.howToPlayOpen) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              this.closeHowToPlayModal();
+            }
+            return;
+          }
+
           const isArrow =
             key === "ArrowUp" ||
             key === "ArrowDown" ||
@@ -188,39 +296,72 @@
             return;
           }
 
-          // 1. หน้าอธิบายเกม (#intro-screen)
-          if (phase === "PRE_GAME") {
+          // 1. กรณีเปิดหน้าต่างอ่านวิธีการเล่นอยู่ (#how-to-play-modal)
+          if (phase === "PRE_GAME" && this.howToPlayOpen) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            this._syncIntroResultActiveIndex("INTRO");
+            this._syncListActiveIndex("HOWTO");
 
             if (isEnter) {
               if (e.repeat || this._enterKeyHeld) return;
               this._enterKeyHeld = true;
               this._suppressNativeKbdClickUntil = window.performance.now() + 280;
 
-              const startBtn = document.getElementById("start-btn");
-              if (document.activeElement === startBtn) {
-                startBtn.click();
+              const closeBtn = document.getElementById("close-howto-btn");
+              if (document.activeElement === closeBtn) {
+                closeBtn.click();
               } else {
-                this._focusIntroOrResultItem("INTRO", 2);
+                this._focusListZone("HOWTO", 2);
               }
               return;
             }
 
             if (key === "ArrowDown" || key === "ArrowRight") {
-              this._focusIntroOrResultItem("INTRO", this.navState.index + 1);
+              this._focusListZone("HOWTO", this.navState.index + 1);
             } else if (key === "ArrowUp" || key === "ArrowLeft") {
-              this._focusIntroOrResultItem("INTRO", this.navState.index - 1);
+              this._focusListZone("HOWTO", this.navState.index - 1);
             }
             return;
           }
 
-          // 2. หน้าสรุปผลการแข่งขัน (#result-screen)
+          // 2. หน้าแรกของเกม (#intro-screen)
+          if (phase === "PRE_GAME") {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            this._syncListActiveIndex("INTRO");
+
+            if (isEnter) {
+              if (e.repeat || this._enterKeyHeld) return;
+              this._enterKeyHeld = true;
+              this._suppressNativeKbdClickUntil = window.performance.now() + 280;
+
+              const howToBtn = document.getElementById("how-to-play-btn");
+              const startBtn = document.getElementById("start-btn");
+
+              if (document.activeElement === howToBtn) {
+                howToBtn.click();
+              } else if (document.activeElement === startBtn) {
+                startBtn.click();
+              } else {
+                // หากโฟกัสอยู่ที่หัวข้อหรือคำอธิบายย่อ กด Enter จะเลื่อนลงมาที่ปุ่มอ่านวิธีการเล่น
+                this._focusListZone("INTRO", 2);
+              }
+              return;
+            }
+
+            if (key === "ArrowDown" || key === "ArrowRight") {
+              this._focusListZone("INTRO", this.navState.index + 1);
+            } else if (key === "ArrowUp" || key === "ArrowLeft") {
+              this._focusListZone("INTRO", this.navState.index - 1);
+            }
+            return;
+          }
+
+          // 3. หน้าสรุปผลการแข่งขัน (#result-screen)
           if (phase === "GAME_OVER") {
             e.preventDefault();
             e.stopImmediatePropagation();
-            this._syncIntroResultActiveIndex("RESULT");
+            this._syncListActiveIndex("RESULT");
 
             if (isEnter) {
               if (e.repeat || this._enterKeyHeld) return;
@@ -235,14 +376,14 @@
             }
 
             if (key === "ArrowDown" || key === "ArrowRight") {
-              this._focusIntroOrResultItem("RESULT", this.navState.index + 1);
+              this._focusListZone("RESULT", this.navState.index + 1);
             } else if (key === "ArrowUp" || key === "ArrowLeft") {
-              this._focusIntroOrResultItem("RESULT", this.navState.index - 1);
+              this._focusListZone("RESULT", this.navState.index - 1);
             }
             return;
           }
 
-          // 3. หน้ากระดานแข่งขันหลัก (#game-screen)
+          // 4. หน้ากระดานแข่งขันหลัก (#game-screen)
           e.preventDefault();
           e.stopImmediatePropagation();
 
@@ -266,8 +407,7 @@
             return;
           }
 
-          // เลื่อนลูกศรบนตาราง 5x5:
-          // เมื่ออยู่ที่ขอบตารางแล้วกดไปทางขอบเดิม ให้เงียบสนิท (ไม่ย้ายโฟกัสและไม่อ่านข้อความใดๆ)
+          // เลื่อนลูกศรบนตาราง 5x5: เมื่อชนขอบตารางให้เงียบสนิท
           const { row, col } = this.navState;
 
           if (key === "ArrowLeft") {
@@ -288,9 +428,8 @@
       );
     }
 
-    _syncIntroResultActiveIndex(zoneName) {
-      const list =
-        zoneName === "INTRO" ? this._getIntroItems() : this._getResultItems();
+    _syncListActiveIndex(zoneName) {
+      const list = this._getListByZone(zoneName);
       const idx = list.indexOf(document.activeElement);
       if (idx !== -1) {
         this.navState.zone = zoneName;
@@ -312,12 +451,26 @@
       const opts = meta || {};
       const phase = this.turnSystem.phase;
 
+      if (phase !== "PRE_GAME") {
+        this.howToPlayOpen = false;
+      }
+
       const introScreen = document.getElementById("intro-screen");
+      const howToModal = document.getElementById("how-to-play-modal");
       const startingScreen = document.getElementById("starting-screen");
       const gameScreen = document.getElementById("game-screen");
       const resultScreen = document.getElementById("result-screen");
 
-      introScreen.classList.toggle("hidden", phase !== "PRE_GAME");
+      introScreen.classList.toggle(
+        "hidden",
+        phase !== "PRE_GAME" || this.howToPlayOpen
+      );
+      if (howToModal) {
+        howToModal.classList.toggle(
+          "hidden",
+          !(phase === "PRE_GAME" && this.howToPlayOpen)
+        );
+      }
       startingScreen.classList.toggle("hidden", phase !== "STARTING_INTRO");
       gameScreen.classList.toggle(
         "hidden",
@@ -337,16 +490,16 @@
 
       if (opts.focusTarget === "INTRO_TOP") {
         window.scrollTo(0, 0);
-        this._focusIntroOrResultItem("INTRO", 0);
+        this._focusListZone("INTRO", 0);
       } else if (opts.focusTarget === "INTRO_START_BTN") {
-        this._focusIntroOrResultItem("INTRO", 2);
+        this._focusListZone("INTRO", 3);
       } else if (opts.focusTarget === "STARTING_BANNER") {
         const banner = document.getElementById("starting-message");
         if (banner) banner.focus();
       } else if (opts.focusTarget === "BOARD_CENTER") {
         this._focusBoardCell(2, 2);
       } else if (opts.focusTarget === "RESULT_RESTART_BTN") {
-        this._focusIntroOrResultItem("RESULT", 2);
+        this._focusListZone("RESULT", 2);
       }
     }
 
@@ -420,11 +573,6 @@
       }
     }
 
-    /**
-     * กำหนดคำอ่านสำหรับ Screen Reader:
-     * - หากช่องนั้นวางตัวเลขแล้ว ให้อ่าน "select <ตัวเลข>" เช่น "select B2" หรือ "select FREE"
-     * - หากยังไม่วาง ให้อ่านเฉพาะตัวเลข เช่น "B2"
-     */
     _formatCellAriaLabel(cell) {
       if (cell.marked) {
         return `select ${cell.label}`;
@@ -450,16 +598,91 @@
       }
     }
 
+    /**
+     * สร้างกระดาน 5x5 ของผู้เล่นตามระบบปฏิบัติการ:
+     * - Windows: ใช้ CSS Grid + role="application" เดิม 100% (ไม่อ่านเลขแถว/เลขคอลัมน์)
+     * - Android / iOS: ใช้ Semantic HTML <table> 5x5 พร้อม <button> ในแต่ละ <td>
+     *   เพื่อให้ 1 นิ้วปัดซ้าย-ขวาสลับคอลัมน์ และ 1 นิ้วปัดขึ้น-ลงสำรวจตัวเลขในคอลัมน์นั้นๆ ได้โดยตรง
+     */
     buildPlayerBoardTable() {
-      const gridContainer = document.getElementById("player-bingo-table");
+      const mount = document.getElementById("player-bingo-mount");
+      const visualColHeaders = document.querySelector(".bingo-col-headers");
       const board = this.turnSystem.playerBoard;
-      if (!gridContainer || !board) return;
+      if (!mount || !board) return;
 
-      gridContainer.innerHTML = "";
+      mount.innerHTML = "";
       const evalRep = this.winCheckerSystem.evaluateBoard(board);
 
-      // สร้างช่อง 5x5 แบบ CSS Grid โดยไม่ใช้ <table> หรือ role="grid"
-      // เพื่อไม่ให้ Screen Reader อ่านพิกัดแถวหรือคอลัมน์ (เช่น "แถว 2 row 3") พ่วงท้ายตัวเลข
+      if (this.isMobileOS) {
+        if (visualColHeaders) {
+          visualColHeaders.classList.add("hidden");
+        }
+
+        const table = document.createElement("table");
+        table.id = "player-bingo-table";
+        table.className = "bingo-mobile-table";
+        table.setAttribute("role", "table");
+        table.setAttribute("aria-label", "กระดานบิงโก");
+
+        // ใส่ <th scope="col"> สั้นๆ (B I N G O) เพื่อให้ Safari (iOS VoiceOver) และ Chrome (Android TalkBack)
+        // รับรู้ว่าเป็น Data Table เต็มรูปแบบ รองรับ 1 นิ้วปัดขึ้น-ลงเพื่อไล่ตัวเลขในคอลัมน์เดิมทันที
+        const thead = document.createElement("thead");
+        const headTr = document.createElement("tr");
+        for (const code of ["B", "I", "N", "G", "O"]) {
+          const th = document.createElement("th");
+          th.scope = "col";
+          th.textContent = code;
+          headTr.appendChild(th);
+        }
+        thead.appendChild(headTr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (let r = 0; r < 5; r++) {
+          const tr = document.createElement("tr");
+          for (let c = 0; c < 5; c++) {
+            const cell = board.grid[r][c];
+            const td = document.createElement("td");
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.id = `cell-player-${r}-${c}`;
+            btn.setAttribute("data-cell", "true");
+            btn.setAttribute("data-row", String(r));
+            btn.setAttribute("data-col", String(c));
+
+            const inLine =
+              evalRep.completedRows.includes(r + 1) ||
+              evalRep.completedCols.some((cc) => cc.colIndex === c);
+
+            this._populateCellContent(btn, cell, inLine);
+
+            btn.addEventListener("click", () => {
+              this.navState.zone = "BOARD";
+              this.navState.row = r;
+              this.navState.col = c;
+              this.turnSystem.playerTryPlaceCell(r, c);
+            });
+
+            td.appendChild(btn);
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        mount.appendChild(table);
+        return;
+      }
+
+      // โหมด Windows / Desktop (คงเดิม 100% ไม่อ่านเลขแถว/เลขคอลัมน์)
+      if (visualColHeaders) {
+        visualColHeaders.classList.remove("hidden");
+      }
+      const gridContainer = document.createElement("div");
+      gridContainer.id = "player-bingo-table";
+      gridContainer.className = "bingo-css-grid";
+      gridContainer.setAttribute("role", "application");
+
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 5; c++) {
           const cell = board.grid[r][c];
@@ -484,6 +707,7 @@
           gridContainer.appendChild(cellDiv);
         }
       }
+      mount.appendChild(gridContainer);
     }
 
     updatePlacedCellInPlace(row, col, cell, evalReport) {
@@ -492,14 +716,14 @@
 
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 5; c++) {
-          const td = document.getElementById(`cell-player-${r}-${c}`);
-          if (!td) continue;
+          const cellEl = document.getElementById(`cell-player-${r}-${c}`);
+          if (!cellEl) continue;
           const cellObj = board.grid[r][c];
           const inLine =
             evalReport.completedRows.includes(r + 1) ||
             evalReport.completedCols.some((cc) => cc.colIndex === c);
           if ((r === row && c === col) || inLine) {
-            this._populateCellContent(td, cellObj, inLine);
+            this._populateCellContent(cellEl, cellObj, inLine);
           }
         }
       }

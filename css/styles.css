@@ -1,7 +1,7 @@
 /*
- * สไตล์หน้าจอเกม BINGO (ตาราง 5x5 กระดานเดียว ระบบขานตัวเลข 10 วินาที แข่งชนะ 2 ใน 3 รอบ)
- * - หน้าอธิบายเกมและหน้าสรุปเกมอิงการจัดวาง Heading และปุ่มตามโค้ดเกมมวยปล้ำ
- * - รองรับ Screen Reader (NVDA) 100% คอนทราสต์สูง กรอบโฟกัสชัดเจน
+ * สไตล์หน้าจอเกม BINGO (รองรับทั้ง Windows NVDA และสมาร์ทโฟน Android TalkBack / iOS VoiceOver)
+ * - หน้าแรกคลีน กระชับ พร้อมหน้าต่างอ่านวิธีการเล่นแยกต่างหาก
+ * - คอนทราสต์สูง กรอบโฟกัสชัดเจน
  */
 :root {
   --bg-page: #111827;
@@ -68,7 +68,7 @@ body {
   margin: auto;
   background-color: var(--bg-container);
   border-radius: 12px;
-  padding: 26px 24px;
+  padding: 28px 24px;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
   border: 2px solid var(--border-main);
 }
@@ -81,17 +81,32 @@ body {
   text-align: left;
 }
 
-/* หน้าอธิบายเกม (#intro-screen) อิงตามโค้ดเกมมวยปล้ำ */
+/* หน้าแรกแบบคลีน (#intro-screen) และหน้าต่างวิธีการเล่น (#how-to-play-modal) */
 .intro-heading {
   font-size: 2.25rem;
   font-weight: 700;
-  margin: 0 0 24px;
+  margin: 0 0 20px;
   color: var(--accent-red);
 }
 
+.intro-short-desc {
+  font-size: 1.2rem;
+  line-height: 1.7;
+  max-width: 680px;
+  margin: 0 auto 28px;
+  color: var(--text-main);
+}
+
+.intro-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+}
+
 .intro-body {
-  font-size: 1.125rem;
-  margin-bottom: 30px;
+  font-size: 1.1rem;
+  margin-bottom: 28px;
 }
 
 .intro-body p {
@@ -125,9 +140,9 @@ body {
   margin: 0;
 }
 
-/* หน้าสรุปผลเกม (#result-screen) อิงตามโค้ดเกมมวยปล้ำ */
+/* หน้าสรุปผลเกม (#result-screen) */
 .result-heading {
-  font-size: 3rem;
+  font-size: 2.8rem;
   font-weight: 700;
   margin: 0 0 24px;
 }
@@ -141,12 +156,12 @@ body {
 }
 
 .result-body {
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   margin: 0 0 32px;
   line-height: 1.6;
 }
 
-/* ปุ่มหลัก อิงตาม .game-btn ของเกมมวยปล้ำ */
+/* ปุ่มหลัก */
 button {
   font-family: inherit;
   cursor: pointer;
@@ -171,6 +186,15 @@ button {
   margin: 0 auto;
 }
 
+.btn-howto {
+  background-color: #374151;
+  border-color: #93c5fd;
+}
+
+.btn-howto:hover {
+  background-color: #4b5563;
+}
+
 .btn-start {
   background-color: var(--accent-green);
   border-color: #4ade80;
@@ -191,7 +215,7 @@ button {
 
 /* หน้ากระดานแข่งขันหลัก (#game-screen) */
 .match-heading {
-  font-size: 1.65rem;
+  font-size: 1.6rem;
   font-weight: 700;
   margin: 0 0 14px;
   text-align: center;
@@ -212,7 +236,7 @@ button {
 }
 
 .called-ball-display {
-  font-size: 1.6rem;
+  font-size: 1.55rem;
   font-weight: 800;
   color: var(--accent-yellow);
 }
@@ -222,7 +246,7 @@ button {
   border: 2px solid var(--accent-yellow);
   border-radius: 8px;
   padding: 6px 14px;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 700;
 }
 
@@ -242,7 +266,7 @@ button {
 
 .status-card p {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 700;
 }
 
@@ -259,7 +283,7 @@ button {
   background-color: var(--bg-panel);
   border: 2px solid #60a5fa;
   border-radius: 10px;
-  padding: 16px;
+  padding: 14px;
   margin-bottom: 16px;
 }
 
@@ -274,12 +298,12 @@ button {
 
 .board-panel-header h2 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   color: #93c5fd;
 }
 
 .board-line-badge {
-  font-size: 1.02rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--accent-yellow);
 }
@@ -300,11 +324,12 @@ button {
   padding: 8px 4px;
   text-align: center;
   color: #60a5fa;
-  font-size: 1.35rem;
+  font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: 0.04em;
 }
 
+/* โหมด Desktop / Windows: CSS Grid 5x5 */
 .bingo-css-grid {
   width: 100%;
   max-width: 640px;
@@ -314,8 +339,36 @@ button {
   gap: 6px;
 }
 
+/* โหมดสมาร์ทโฟน (Android / iOS): Semantic HTML <table> 5x5 ขนาดพอดีหน้าจอมือถือทุกขนาด */
+.bingo-mobile-table {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  border-collapse: separate;
+  border-spacing: 4px;
+  table-layout: fixed;
+}
+
+.bingo-mobile-table th {
+  background-color: #090e17;
+  border: 2px solid var(--border-main);
+  border-radius: 6px;
+  padding: 8px 4px;
+  text-align: center;
+  color: #60a5fa;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.bingo-mobile-table td {
+  padding: 0;
+  vertical-align: middle;
+}
+
 .bingo-cell {
+  width: 100%;
   background-color: var(--bg-cell);
+  color: var(--text-main);
   border: 2px solid var(--border-main);
   border-radius: 6px;
   cursor: pointer;
@@ -325,7 +378,7 @@ button {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 6px 4px;
+  padding: 6px 2px;
 }
 
 .bingo-cell.cell-marked {
@@ -340,12 +393,12 @@ button {
 .cell-main-text {
   display: block;
   font-weight: 800;
-  font-size: 1.2rem;
+  font-size: 1.15rem;
 }
 
 .cell-sub-status {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
 }
 
@@ -357,7 +410,7 @@ button {
 .kbd-guide-line {
   margin: 12px 0 0;
   text-align: center;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   color: var(--text-muted);
 }
 
@@ -365,11 +418,11 @@ button {
 .log-box {
   background-color: #000000;
   border: 2px solid var(--border-main);
-  height: 120px;
+  height: 115px;
   overflow-y: auto;
   border-radius: 8px;
   padding: 10px 14px;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   line-height: 1.55;
 }
 
@@ -377,4 +430,48 @@ button {
   margin: 0 0 5px;
   padding-bottom: 5px;
   border-bottom: 1px solid #1f2937;
+}
+
+/* ปรับขนาดให้พอดีหน้าจอสมาร์ทโฟนโดยไม่ให้คอลัมน์ล้นหรือตัดบรรทัด */
+@media (max-width: 520px) {
+  body {
+    padding: 8px;
+  }
+
+  .container {
+    padding: 18px 12px;
+  }
+
+  .intro-heading {
+    font-size: 1.85rem;
+  }
+
+  .result-heading {
+    font-size: 2.1rem;
+  }
+
+  .result-body {
+    font-size: 1.2rem;
+  }
+
+  .board-panel {
+    padding: 10px 6px;
+  }
+
+  .bingo-col-headers {
+    gap: 4px;
+  }
+
+  .bingo-col-headers span {
+    font-size: 1.1rem;
+    padding: 6px 2px;
+  }
+
+  .bingo-cell {
+    height: 58px;
+  }
+
+  .cell-main-text {
+    font-size: 0.98rem;
+  }
 }

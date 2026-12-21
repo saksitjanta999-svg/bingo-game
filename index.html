@@ -4,18 +4,43 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>เกมบิงโก BINGO (รองรับ Screen Reader)</title>
-  <link rel="stylesheet" href="./css/styles.css?v=7" />
+  <link rel="stylesheet" href="./css/styles.css?v=9" />
 </head>
 <body>
 
-  <!-- Area สำหรับแจ้งข้อความให้โปรแกรม Screen Reader (NVDA) อ่านโดยตรง -->
+  <!-- Area สำหรับแจ้งข้อความให้โปรแกรม Screen Reader อ่านโดยตรง -->
   <div id="sr-announcer" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
 
-  <!-- 1. หน้าอธิบายเกม (Intro Screen — อิงการวาง Heading และปุ่มตามโค้ดเกมมวยปล้ำ ไม่มีเสียงเพลงคลอในหน้านี้) -->
+  <!-- 1. หน้าแรกของเกม (ออกแบบให้คลีน กระชับ ไม่ต้องปัดเยอะบนสมาร์ทโฟน) -->
   <div id="intro-screen" class="container text-center">
     <h1 id="intro-title" class="intro-heading" tabindex="0">เกมบิงโก BINGO</h1>
 
-    <div id="intro-rules" class="intro-body text-left" tabindex="0">
+    <p id="intro-short-desc" class="intro-short-desc" tabindex="0">
+      เกมบิงโกแบบขานตัวเลขสด แข่งขันความไวกับบอร์ดในระบบชนะ 2 ใน 3 รอบ ฟังเสียงขานตัวเลขแล้ววางให้ครบ 2 เส้นบนตาราง 5 คูณ 5 ก่อนคู่ต่อสู้เพื่อคว้าชัยชนะ
+    </p>
+
+    <div class="intro-actions">
+      <button id="how-to-play-btn" type="button" class="game-btn btn-howto btn-center-half">
+        อ่านวิธีการเล่น
+      </button>
+
+      <button id="start-btn" type="button" class="game-btn btn-start btn-center-half">
+        เข้าใจแล้ว เริ่มเกมบิงโก
+      </button>
+    </div>
+  </div>
+
+  <!-- 1.2 หน้าต่างวิธีการเล่น (เปิดเมื่อกดปุ่ม "อ่านวิธีการเล่น" และปิดได้ด้วยปุ่มปิดหรือปุ่ม Esc) -->
+  <div
+    id="how-to-play-modal"
+    class="container text-center hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="howto-modal-title"
+  >
+    <h2 id="howto-modal-title" class="intro-heading" tabindex="0">วิธีการเล่นเกมบิงโก</h2>
+
+    <div id="howto-modal-body" class="intro-body text-left" tabindex="0">
       <p>
         ยินดีต้อนรับสู่การแข่งขันเกมบิงโก แบบขานตัวเลขสด เตรียมสมาธิและประสาทสัมผัสของคุณให้พร้อม เพื่อฟังเสียงขานตัวเลข ค้นหาช่องบนตาราง และกดวางตัวเลขแข่งกับคู่ต่อสู้ให้ทันภายในเวลาที่กำหนด!
       </p>
@@ -30,19 +55,24 @@
           <strong>กระดานลับและเสียงวางตัวเลข:</strong> ต่างฝ่ายจะไม่เห็นตัวเลขบนกระดานของกันและกัน แต่จะได้ยินเสียงสัญญาณการวางตัวเลขทุกครั้งที่คุณหรือบอร์ดวางตัวเลขลงบนกระดานของตนเอง
         </li>
         <li>
-          <strong>ระบบขานตัวเลขและเวลา 10 วินาที:</strong> ระบบจะขานตัวเลขโดยอัตโนมัติทีละหมายเลข และให้โปรแกรมอ่านหน้าจออ่านตัวเลขที่คุณต้องวาง คุณมีเวลาประมาณ 10 วินาทีในการเลื่อนหาและกดวางตัวเลข เมื่อครบ 10 วินาทีแล้วระบบจะขานตัวเลขถัดไปทันที
+          <strong>ระบบขานตัวเลขและเวลา 10 วินาที:</strong> ระบบจะขานตัวเลขโดยอัตโนมัติทีละหมายเลข คุณมีเวลาประมาณ 10 วินาทีในการเลื่อนหาและกดวางตัวเลข เมื่อครบ 10 วินาทีแล้วระบบจะขานตัวเลขถัดไปทันที
         </li>
         <li>
-          <strong>การควบคุมด้วยคีย์บอร์ด:</strong> กดปุ่ม <strong>ลูกศรซ้าย - ขวา</strong> เพื่อเลื่อนสำรวจแต่ละคอลัมน์ (B, I, N, G, O) กดปุ่ม <strong>ลูกศรขึ้น - ลง</strong> เพื่อสำรวจตัวเลขแต่ละแถวในคอลัมน์นั้น และเมื่อพบตัวเลขตรงกับที่ระบบกำลังขาน ให้กดปุ่ม <strong>Enter</strong> เพื่อวางตัวเลขลงบนกระดาน (หากกด Enter บนช่องอื่น ระบบจะช่วยทวนตัวเลขที่กำลังขานให้ฟังซ้ำทันที)
+          <strong>การควบคุมบนคอมพิวเตอร์ (Windows):</strong> กดปุ่ม <strong>ลูกศรซ้าย - ขวา</strong> เพื่อเลื่อนสำรวจคอลัมน์ B, I, N, G, O กดปุ่ม <strong>ลูกศรขึ้น - ลง</strong> เพื่อสำรวจตัวเลขแต่ละแถวในคอลัมน์นั้น และกดปุ่ม <strong>Enter</strong> เพื่อวางตัวเลขลงบนกระดาน
+        </li>
+        <li>
+          <strong>การควบคุมบนสมาร์ทโฟน (Android และ iOS):</strong> ใช้ <strong>1 นิ้วปัดซ้ายหรือขวา</strong> เพื่อสลับคอลัมน์ B, I, N, G, O และใช้ <strong>1 นิ้วปัดขึ้นหรือลง</strong> เพื่อสำรวจตัวเลขแต่ละแถวภายในคอลัมน์นั้นๆ (ในโหมดตาราง แถวและคอลัมน์) เมื่อพบตัวเลขที่ตรงกับเสียงขานให้ <strong>แตะสองครั้ง</strong> เพื่อวางตัวเลข
         </li>
         <li>
           <strong>เงื่อนไขการชนะในแต่ละรอบ:</strong> ฝ่ายใดวางตัวเลขเรียงครบ <strong>2 เส้น</strong> บนกระดานของตนเองได้ก่อน (แนวนอน 2 แถว, แนวตั้ง 2 คอลัมน์, หรือ แนวนอน 1 แถวรวมกับแนวตั้ง 1 คอลัมน์) จะเป็นผู้ชนะในรอบนั้นทันที!
         </li>
       </ul>
-      <p class="intro-note">เตรียมหูฟังและนิ้วของคุณให้พร้อม เมื่อเข้าใจกติกาแล้วกดปุ่มเริ่มเกมด้านล่างเพื่อเข้าสู่การแข่งขันได้เลย!</p>
+      <p class="intro-note">เคล็ดลับ: บนคีย์บอร์ดสามารถกดปุ่ม Esc เพื่อปิดหน้าต่างวิธีการเล่นนี้ได้ทันที</p>
     </div>
 
-    <button id="start-btn" type="button" class="game-btn btn-start btn-center-half">เข้าใจแล้ว เริ่มเกมบิงโก</button>
+    <button id="close-howto-btn" type="button" class="game-btn btn-restart btn-center-half">
+      ปิดหน้าต่างวิธีการเล่น
+    </button>
   </div>
 
   <!-- 2. หน้าเตรียมเริ่มเกม (แสดงระหว่างที่ซาว Start game กำลังเล่นอยู่) -->
@@ -64,7 +94,7 @@
       </div>
     </div>
 
-    <!-- แถบสถานะบรรทัดเดียวให้อ่านรวดเดียวด้วย Screen Reader ตามรูปแบบเกมมวยปล้ำ -->
+    <!-- แถบสถานะบรรทัดเดียวให้อ่านรวดเดียวด้วย Screen Reader -->
     <div class="status-stack">
       <div id="score-status-card" class="status-card status-card-player" tabindex="0">
         <p id="score-status-line">คะแนนรอบ (ชนะ 2 ใน 3): คุณชนะ 0 รอบ | บอร์ดชนะ 0 รอบ</p>
@@ -90,14 +120,18 @@
         <span>O</span>
       </div>
 
-      <div
-        id="player-bingo-table"
-        class="bingo-css-grid"
-        role="application"
-      ></div>
+      <!-- บน Windows จะสร้างเป็น CSS Grid ภายใต้ role="application" เหมือนเดิมทุกประการ
+           บนสมาร์ทโฟน (Android / iOS) จะสร้างเป็น HTML <table> 5x5 เพื่อให้ปัดขึ้น-ลงตามคอลัมน์ได้ -->
+      <div id="player-bingo-mount">
+        <div
+          id="player-bingo-table"
+          class="bingo-css-grid"
+          role="application"
+        ></div>
+      </div>
 
       <p class="kbd-guide-line">
-        ลูกศรซ้าย-ขวา: เลือกคอลัมน์ B I N G O | ลูกศรขึ้น-ลง: เลือกแถว 1–5 | Enter: วางตัวเลขบนกระดาน
+        ซ้าย-ขวา: เลือกคอลัมน์ B I N G O | ขึ้น-ลง: เลือกแถวในคอลัมน์นั้น | Enter หรือแตะสองครั้ง: วางตัวเลข
       </p>
     </section>
 
@@ -117,13 +151,13 @@
   </div>
 
   <!-- โหลดโมดูลระบบทั้งหมด -->
-  <script src="./config.js?v=7"></script>
-  <script src="./js/speechSystem.js?v=7"></script>
-  <script src="./js/ballDrawSystem.js?v=7"></script>
-  <script src="./js/boardSystem.js?v=7"></script>
-  <script src="./js/winCheckerSystem.js?v=7"></script>
-  <script src="./js/botSystem.js?v=7"></script>
-  <script src="./js/turnSystem.js?v=7"></script>
-  <script src="./js/gameManager.js?v=7"></script>
+  <script src="./config.js?v=9"></script>
+  <script src="./js/speechSystem.js?v=9"></script>
+  <script src="./js/ballDrawSystem.js?v=9"></script>
+  <script src="./js/boardSystem.js?v=9"></script>
+  <script src="./js/winCheckerSystem.js?v=9"></script>
+  <script src="./js/botSystem.js?v=9"></script>
+  <script src="./js/turnSystem.js?v=9"></script>
+  <script src="./js/gameManager.js?v=9"></script>
 </body>
 </html>
