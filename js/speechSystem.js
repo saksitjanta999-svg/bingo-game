@@ -101,8 +101,24 @@
       this.stopActiveSfx();
     }
 
+    clearAnnouncer() {
+      if (this._srTimer) {
+        window.clearTimeout(this._srTimer);
+        this._srTimer = null;
+      }
+      if (this._srAutoClearTimer) {
+        window.clearTimeout(this._srAutoClearTimer);
+        this._srAutoClearTimer = null;
+      }
+      const srEl = document.getElementById("sr-announcer");
+      if (srEl) {
+        srEl.textContent = "";
+      }
+    }
+
     /**
-     * ส่งข้อความให้โปรแกรม Screen Reader (NVDA) อ่านโดยตรงผ่าน #sr-announcer
+     * ส่งข้อความให้โปรแกรม Screen Reader อ่านผ่าน #sr-announcer แล้วล้างข้อความออกอัตโนมัติ
+     * เพื่อไม่ให้มีข้อความค้างอยู่ด้านบน/ด้านล่างของหน้าจอเวลาปัดนิ้วสำรวจ
      */
     announce(message, alsoWriteBanner) {
       if (!message) return;
@@ -123,9 +139,17 @@
         if (this._srTimer) {
           window.clearTimeout(this._srTimer);
         }
+        if (this._srAutoClearTimer) {
+          window.clearTimeout(this._srAutoClearTimer);
+        }
         srEl.textContent = "";
         this._srTimer = window.setTimeout(() => {
           srEl.textContent = cleanMsg;
+          this._srAutoClearTimer = window.setTimeout(() => {
+            if (srEl.textContent === cleanMsg) {
+              srEl.textContent = "";
+            }
+          }, 1800);
         }, 45);
       }
     }
@@ -134,9 +158,18 @@
      * เล่นเสียงขานตัวเลขที่ตัดต่อจาก bingo_B1_to_O75_5s (เช่น ./Audio/calls/B5.mp3)
      * หากไฟล์เสียงเล่นไม่สำเร็จจะให้ Screen Reader อ่านสำรองอัตโนมัติ
      */
-    playBallCall(ballCode, fallbackSpokenText) {
+    playBallCall(ballCode, fallbackSpokenText, onEndedCallback) {
       this.stopBallCallAudio();
       const src = `./Audio/calls/${encodeURIComponent(ballCode)}.mp3`;
+      let callbackFired = false;
+      const notifyEnded = () => {
+        if (callbackFired) return;
+        callbackFired = true;
+        if (typeof onEndedCallback === "function") {
+          onEndedCallback();
+        }
+      };
+
       try {
         const audio = new Audio(src);
         audio.volume = 1.0;
@@ -145,11 +178,13 @@
           if (this.activeBallCallAudio === audio) {
             this.activeBallCallAudio = null;
           }
+          notifyEnded();
         };
         audio.onerror = () => {
           if (fallbackSpokenText) {
             this.announce(fallbackSpokenText, false);
           }
+          notifyEnded();
         };
         const p = audio.play();
         if (p && typeof p.catch === "function") {
@@ -157,12 +192,14 @@
             if (fallbackSpokenText) {
               this.announce(fallbackSpokenText, false);
             }
+            notifyEnded();
           });
         }
       } catch (_) {
         if (fallbackSpokenText) {
           this.announce(fallbackSpokenText, false);
         }
+        notifyEnded();
       }
     }
 

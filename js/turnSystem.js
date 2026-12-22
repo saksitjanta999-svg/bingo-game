@@ -26,6 +26,8 @@
 
       this.onScreenChanged = deps.onScreenChanged || function () {};
       this.onStatusUpdated = deps.onStatusUpdated || function () {};
+      this.onBallCalled = deps.onBallCalled || function () {};
+      this.onBallCallAudioEnded = deps.onBallCallAudioEnded || function () {};
       this.onCellPlaced = deps.onCellPlaced || function () {};
       this.onLogEvent = deps.onLogEvent || function () {};
 
@@ -72,11 +74,12 @@
       }
     }
 
-    initPreGame(shouldAnnounceReturn) {
+    initPreGame() {
       this.matchToken++;
       this.roundToken++;
       this._clearRoundTimers();
       this.speechSystem.stopAllAudio();
+      this.speechSystem.clearAnnouncer();
 
       this.phase = "PRE_GAME";
       this.currentRound = 1;
@@ -87,24 +90,16 @@
       this.matchWinner = null;
       this.resultTitleText = "";
       this.resultMessageText = "";
-      this.lastOutcomeSummary = "หน้าอธิบายกติกาเกมบิงโก";
+      this.lastOutcomeSummary = "หน้าแรกเกมบิงโก";
 
       this.playerBoard = this.boardSystem.createBoard("player", "ผู้เล่น");
       this.botBoard = this.boardSystem.createBoard("bot", "บอร์ด");
 
+      // ให้ด้านบนสุดมีเฉพาะชื่อเกม และไม่ประกาศข้อความ "กลับสู่หน้าจอหลัก" ซ้ำซ้อน
       this.onScreenChanged({
         rebuildBoard: false,
-        focusTarget: shouldAnnounceReturn ? "INTRO_START_BTN" : "INTRO_TOP"
+        focusTarget: "INTRO_TOP"
       });
-
-      if (shouldAnnounceReturn) {
-        window.setTimeout(() => {
-          this.speechSystem.announce(
-            "กลับสู่หน้าจอหลัก กดปุ่ม Enter เพื่อเริ่มเกมบิงโก",
-            false
-          );
-        }, 160);
-      }
     }
 
     /**
@@ -220,12 +215,24 @@
 
       this.lastOutcomeSummary = `ขานตัวเลข ${ball.displayLabel}`;
       this.onLogEvent(`ขานตัวเลขครั้งที่ ${ball.callOrder}: ${ball.displayLabel}`);
+      this.onBallCalled(ball);
       this.onStatusUpdated();
 
       // เล่นไฟล์เสียงขานตัวเลข (เช่น Audio/calls/B5.mp3)
       this.speechSystem.playBallCall(
         ball.displayLabel,
-        `ขานตัวเลข ${ball.spokenLabel}`
+        `ขานตัวเลข ${ball.spokenLabel}`,
+        () => {
+          if (
+            this.matchToken === mToken &&
+            this.roundToken === rToken &&
+            this.phase === "ROUND_PLAYING" &&
+            this.currentCalledBall &&
+            this.currentCalledBall.number === ball.number
+          ) {
+            this.onBallCallAudioEnded(ball);
+          }
+        }
       );
 
       // ตรวจสอบว่าบอร์ดมีเลขนี้หรือไม่ หากมี บอร์ดจะใช้เวลาหาแล้ววางพร้อมเสียง Yes.mp3
@@ -423,12 +430,14 @@
       if (this.matchToken !== mToken) return;
       this.speechSystem.stopBackgroundMusic();
       this.speechSystem.stopBallCallAudio();
+      // ล้างข้อความใน live region ออกทั้งหมด เพื่อไม่ให้มีรายละเอียดไปซ้ำซ้อนอยู่เหนือหัวข้อผลแพ้ชนะ
+      this.speechSystem.clearAnnouncer();
 
       this.phase = "GAME_OVER";
       this.matchWinner = overallWinner;
 
       if (overallWinner === "PLAYER") {
-        this.resultTitleText = "บิงโก! คุณชนะการแข่งขัน";
+        this.resultTitleText = "คุณชนะการแข่งขัน";
         if (this.botRoundWins === 0) {
           this.resultMessageText = `ยอดเยี่ยมมาก! คุณเอาชนะบอร์ด 2 รอบติดกัน (คะแนน ${this.playerRoundWins} ต่อ ${this.botRoundWins} รอบ) ปิดเกมด้วย${lastWinReport.winPatternDescription} คว้าแชมป์บิงโกไปครอง!`;
         } else {
@@ -436,11 +445,11 @@
         }
         this.onScreenChanged({
           rebuildBoard: false,
-          focusTarget: "RESULT_RESTART_BTN"
+          focusTarget: "RESULT_TOP"
         });
         this.speechSystem.playSound("win", false);
       } else {
-        this.resultTitleText = "จบเกม คุณพ่ายแพ้การแข่งขัน";
+        this.resultTitleText = "คุณพ่ายแพ้การแข่งขัน";
         if (this.playerRoundWins === 0) {
           this.resultMessageText = `บอร์ดวางตัวเลขครบ 2 เส้นก่อนและชนะ 2 รอบติดกัน (คะแนน ${this.playerRoundWins} ต่อ ${this.botRoundWins} รอบ) ลองแก้มือใหม่อีกครั้งในรอบหน้านะ`;
         } else {
@@ -448,17 +457,10 @@
         }
         this.onScreenChanged({
           rebuildBoard: false,
-          focusTarget: "RESULT_RESTART_BTN"
+          focusTarget: "RESULT_TOP"
         });
         this.speechSystem.playSound("lose", false);
       }
-
-      const summarySpeech = `${this.resultTitleText} ${this.resultMessageText}`;
-      window.setTimeout(() => {
-        if (this.phase === "GAME_OVER" && this.matchToken === mToken) {
-          this.speechSystem.announce(summarySpeech, false);
-        }
-      }, 180);
     }
   }
 

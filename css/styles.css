@@ -1,7 +1,7 @@
 /*
- * สไตล์หน้าจอเกม BINGO (รองรับทั้ง Windows NVDA และสมาร์ทโฟน Android TalkBack / iOS VoiceOver)
- * - หน้าแรกคลีน กระชับ พร้อมหน้าต่างอ่านวิธีการเล่นแยกต่างหาก
- * - คอนทราสต์สูง กรอบโฟกัสชัดเจน
+ * สไตล์หน้าจอเกม BINGO
+ * - บน Windows: ตาราง CSS Grid 5x5 คงเดิม 100%
+ * - บนสมาร์ทโฟน (Android / iOS): หน้าต่างป๊อปอัพแสดงเฉพาะคอลัมน์ปัจจุบันที่ระบบกำลังขานตัวเลขอยู่เท่านั้น
  */
 :root {
   --bg-page: #111827;
@@ -278,7 +278,7 @@ button {
   border-left: 5px solid #ef4444;
 }
 
-/* ตารางกระดานบิงโก 5x5 ของผู้เล่น */
+/* ตารางกระดานบิงโก 5x5 เฉพาะบน Windows / Desktop */
 .board-panel {
   background-color: var(--bg-panel);
   border: 2px solid #60a5fa;
@@ -329,7 +329,6 @@ button {
   letter-spacing: 0.04em;
 }
 
-/* โหมด Desktop / Windows: CSS Grid 5x5 */
 .bingo-css-grid {
   width: 100%;
   max-width: 640px;
@@ -337,32 +336,6 @@ button {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
-}
-
-/* โหมดสมาร์ทโฟน (Android / iOS): Semantic HTML <table> 5x5 ขนาดพอดีหน้าจอมือถือทุกขนาด */
-.bingo-mobile-table {
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-  border-collapse: separate;
-  border-spacing: 4px;
-  table-layout: fixed;
-}
-
-.bingo-mobile-table th {
-  background-color: #090e17;
-  border: 2px solid var(--border-main);
-  border-radius: 6px;
-  padding: 8px 4px;
-  text-align: center;
-  color: #60a5fa;
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.bingo-mobile-table td {
-  padding: 0;
-  vertical-align: middle;
 }
 
 .bingo-cell {
@@ -378,7 +351,7 @@ button {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 6px 2px;
+  padding: 6px 4px;
 }
 
 .bingo-cell.cell-marked {
@@ -393,12 +366,12 @@ button {
 .cell-main-text {
   display: block;
   font-weight: 800;
-  font-size: 1.15rem;
+  font-size: 1.2rem;
 }
 
 .cell-sub-status {
   display: block;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
 }
 
@@ -412,6 +385,75 @@ button {
   text-align: center;
   font-size: 0.92rem;
   color: var(--text-muted);
+}
+
+/* หน้าต่างป๊อปอัพเฉพาะคอลัมน์ที่กำลังขานบนสมาร์ทโฟน (Android / iOS) */
+.mobile-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(6, 11, 22, 0.92);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+@keyframes popupAppear {
+  from {
+    opacity: 0.35;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mobile-popup-card {
+  width: 100%;
+  max-width: 440px;
+  background-color: var(--bg-container);
+  border: 3px solid #60a5fa;
+  border-radius: 16px;
+  padding: 20px 16px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  text-align: center;
+  animation: popupAppear 0.16s ease-out;
+}
+
+.mobile-popup-title {
+  margin: 0 0 8px;
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--accent-yellow);
+}
+
+.mobile-popup-meta {
+  margin: 0 0 16px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #93c5fd;
+  background-color: #0b2545;
+  border: 1px solid #3b82f6;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.mobile-popup-cells {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-popup-cells .bingo-cell {
+  height: 62px;
+  border-radius: 10px;
+  border-width: 2px;
+}
+
+.mobile-popup-cells .cell-main-text {
+  font-size: 1.45rem;
 }
 
 /* กล่องประวัติการขานตัวเลข */
@@ -432,14 +474,13 @@ button {
   border-bottom: 1px solid #1f2937;
 }
 
-/* ปรับขนาดให้พอดีหน้าจอสมาร์ทโฟนโดยไม่ให้คอลัมน์ล้นหรือตัดบรรทัด */
 @media (max-width: 520px) {
   body {
-    padding: 8px;
+    padding: 10px;
   }
 
   .container {
-    padding: 18px 12px;
+    padding: 20px 14px;
   }
 
   .intro-heading {
@@ -447,31 +488,10 @@ button {
   }
 
   .result-heading {
-    font-size: 2.1rem;
+    font-size: 2.15rem;
   }
 
   .result-body {
     font-size: 1.2rem;
-  }
-
-  .board-panel {
-    padding: 10px 6px;
-  }
-
-  .bingo-col-headers {
-    gap: 4px;
-  }
-
-  .bingo-col-headers span {
-    font-size: 1.1rem;
-    padding: 6px 2px;
-  }
-
-  .bingo-cell {
-    height: 58px;
-  }
-
-  .cell-main-text {
-    font-size: 0.98rem;
   }
 }

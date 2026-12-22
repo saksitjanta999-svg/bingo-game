@@ -4,14 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>เกมบิงโก BINGO (รองรับ Screen Reader)</title>
-  <link rel="stylesheet" href="./css/styles.css?v=9" />
+  <link rel="stylesheet" href="./css/styles.css?v=10" />
 </head>
 <body>
 
-  <!-- Area สำหรับแจ้งข้อความให้โปรแกรม Screen Reader อ่านโดยตรง -->
-  <div id="sr-announcer" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
-
-  <!-- 1. หน้าแรกของเกม (ออกแบบให้คลีน กระชับ ไม่ต้องปัดเยอะบนสมาร์ทโฟน) -->
+  <!-- 1. หน้าแรกของเกม (คลีน กระชับ ด้านบนสุดคือชื่อเกม) -->
   <div id="intro-screen" class="container text-center">
     <h1 id="intro-title" class="intro-heading" tabindex="0">เกมบิงโก BINGO</h1>
 
@@ -30,7 +27,7 @@
     </div>
   </div>
 
-  <!-- 1.2 หน้าต่างวิธีการเล่น (เปิดเมื่อกดปุ่ม "อ่านวิธีการเล่น" และปิดได้ด้วยปุ่มปิดหรือปุ่ม Esc) -->
+  <!-- 1.2 หน้าต่างวิธีการเล่น (เปิดเมื่อกดปุ่ม "อ่านวิธีการเล่น" ปิดได้ด้วยปุ่มปิดหรือปุ่ม Esc) -->
   <div
     id="how-to-play-modal"
     class="container text-center hidden"
@@ -61,7 +58,7 @@
           <strong>การควบคุมบนคอมพิวเตอร์ (Windows):</strong> กดปุ่ม <strong>ลูกศรซ้าย - ขวา</strong> เพื่อเลื่อนสำรวจคอลัมน์ B, I, N, G, O กดปุ่ม <strong>ลูกศรขึ้น - ลง</strong> เพื่อสำรวจตัวเลขแต่ละแถวในคอลัมน์นั้น และกดปุ่ม <strong>Enter</strong> เพื่อวางตัวเลขลงบนกระดาน
         </li>
         <li>
-          <strong>การควบคุมบนสมาร์ทโฟน (Android และ iOS):</strong> ใช้ <strong>1 นิ้วปัดซ้ายหรือขวา</strong> เพื่อสลับคอลัมน์ B, I, N, G, O และใช้ <strong>1 นิ้วปัดขึ้นหรือลง</strong> เพื่อสำรวจตัวเลขแต่ละแถวภายในคอลัมน์นั้นๆ (ในโหมดตาราง แถวและคอลัมน์) เมื่อพบตัวเลขที่ตรงกับเสียงขานให้ <strong>แตะสองครั้ง</strong> เพื่อวางตัวเลข
+          <strong>การควบคุมบนสมาร์ทโฟน (Android และ iOS):</strong> เมื่อระบบขานตัวเลขในคอลัมน์ใด จะมี<strong>หน้าต่างป๊อปอัพเฉพาะคอลัมน์นั้น</strong>เด้งขึ้นมาโดยอัตโนมัติ ให้ใช้ <strong>1 นิ้วปัดซ้ายหรือปัดขวา</strong> เพื่อสำรวจตัวเลขทั้ง 5 ช่องของคอลัมน์นั้น และ<strong>แตะสองครั้ง</strong>เพื่อวางตัวเลข เมื่อครบ 10 วินาทีระบบจะเปลี่ยนเป็นป๊อปอัพของคอลัมน์ที่ขานใหม่โดยอัตโนมัติ
         </li>
         <li>
           <strong>เงื่อนไขการชนะในแต่ละรอบ:</strong> ฝ่ายใดวางตัวเลขเรียงครบ <strong>2 เส้น</strong> บนกระดานของตนเองได้ก่อน (แนวนอน 2 แถว, แนวตั้ง 2 คอลัมน์, หรือ แนวนอน 1 แถวรวมกับแนวตั้ง 1 คอลัมน์) จะเป็นผู้ชนะในรอบนั้นทันที!
@@ -80,33 +77,34 @@
     <h1 id="starting-message" class="starting-heading" tabindex="0">เตรียมตัว</h1>
   </div>
 
-  <!-- 3. หน้ากระดานแข่งขันหลัก (Game Screen — แสดงเฉพาะกระดาน 5x5 ของผู้เล่น ไม่แสดงเลขของบอร์ด) -->
+  <!-- 3. หน้ากระดานแข่งขันหลัก (Game Screen) -->
   <div id="game-screen" class="container hidden">
-    <p id="round-title" class="match-heading" tabindex="0">รอบที่ 1 จาก 3</p>
+    <!-- ส่วนแสดงข้อมูลบนหน้าจอหลัก (บนมือถือจะซ่อนจาก Screen Reader ขณะป๊อปอัพคอลัมน์เปิดอยู่ เพื่อให้ปัดซ้าย-ขวาเฉพาะตัวเลขในป๊อปอัพได้ทันที) -->
+    <div id="game-background-info">
+      <p id="round-title" class="match-heading" tabindex="0">รอบที่ 1 จาก 3</p>
 
-    <!-- กล่องแสดงตัวเลขที่กำลังขานและเวลานับถอยหลัง 10 วินาที -->
-    <div class="caller-highlight-box">
-      <div id="called-ball-text" class="called-ball-display" tabindex="0">
-        เลขที่ขาน: รอขานตัวเลข...
+      <div class="caller-highlight-box">
+        <div id="called-ball-text" class="called-ball-display" tabindex="0">
+          เลขที่ขาน: รอขานตัวเลข...
+        </div>
+        <div id="timer-display" class="timer-badge" aria-hidden="true">
+          เวลาวาง: 10 วินาที
+        </div>
       </div>
-      <div id="timer-display" class="timer-badge" aria-hidden="true">
-        เวลาวาง: 10 วินาที
+
+      <div class="status-stack">
+        <div id="score-status-card" class="status-card status-card-player" tabindex="0">
+          <p id="score-status-line">คะแนนรอบ (ชนะ 2 ใน 3): คุณชนะ 0 รอบ | บอร์ดชนะ 0 รอบ</p>
+        </div>
+
+        <div id="opponent-sound-card" class="status-card status-card-bot" tabindex="0">
+          <p id="bot-hidden-status-line">สถานะคู่แข่ง (บอร์ด): ซ่อนตัวเลขอยู่ (วางตัวเลขแล้ว 1 ช่อง)</p>
+        </div>
       </div>
     </div>
 
-    <!-- แถบสถานะบรรทัดเดียวให้อ่านรวดเดียวด้วย Screen Reader -->
-    <div class="status-stack">
-      <div id="score-status-card" class="status-card status-card-player" tabindex="0">
-        <p id="score-status-line">คะแนนรอบ (ชนะ 2 ใน 3): คุณชนะ 0 รอบ | บอร์ดชนะ 0 รอบ</p>
-      </div>
-
-      <div id="opponent-sound-card" class="status-card status-card-bot" tabindex="0">
-        <p id="bot-hidden-status-line">สถานะคู่แข่ง (บอร์ด): ซ่อนตัวเลขอยู่ (วางตัวเลขแล้ว 1 ช่อง)</p>
-      </div>
-    </div>
-
-    <!-- ตารางกระดานบิงโก 5x5 ของผู้เล่น (1 กระดาน) -->
-    <section class="board-panel" aria-labelledby="heading-player-board">
+    <!-- ตารางกระดานบิงโก 5x5 เฉพาะบน Windows / Desktop (คงเดิม 100%) -->
+    <section id="desktop-board-section" class="board-panel" aria-labelledby="heading-player-board">
       <div class="board-panel-header">
         <h2 id="heading-player-board">กระดานบิงโกของคุณ (5 × 5)</h2>
         <span id="player-line-status" class="board-line-badge">ทำครบแล้ว 0 / 2 เส้น</span>
@@ -120,44 +118,61 @@
         <span>O</span>
       </div>
 
-      <!-- บน Windows จะสร้างเป็น CSS Grid ภายใต้ role="application" เหมือนเดิมทุกประการ
-           บนสมาร์ทโฟน (Android / iOS) จะสร้างเป็น HTML <table> 5x5 เพื่อให้ปัดขึ้น-ลงตามคอลัมน์ได้ -->
-      <div id="player-bingo-mount">
-        <div
-          id="player-bingo-table"
-          class="bingo-css-grid"
-          role="application"
-        ></div>
-      </div>
+      <div
+        id="player-bingo-table"
+        class="bingo-css-grid"
+        role="application"
+      ></div>
 
       <p class="kbd-guide-line">
-        ซ้าย-ขวา: เลือกคอลัมน์ B I N G O | ขึ้น-ลง: เลือกแถวในคอลัมน์นั้น | Enter หรือแตะสองครั้ง: วางตัวเลข
+        ลูกศรซ้าย-ขวา: เลือกคอลัมน์ B I N G O | ลูกศรขึ้น-ลง: เลือกแถว 1–5 | Enter: วางตัวเลขบนกระดาน
       </p>
     </section>
 
-    <!-- ข้อความสถานะล่าสุดและประวัติการขาน -->
-    <div class="status-card" style="margin-bottom: 12px;" tabindex="0">
-      <p>สถานะล่าสุด: <span id="live-status-display">เตรียมพร้อมเริ่มรอบ</span></p>
+    <div id="desktop-footer-info">
+      <div class="status-card" style="margin-bottom: 12px;" tabindex="0">
+        <p>สถานะล่าสุด: <span id="live-status-display">เตรียมพร้อมเริ่มรอบ</span></p>
+      </div>
+
+      <div id="battle-log" class="log-box" aria-hidden="true"></div>
     </div>
 
-    <div id="battle-log" class="log-box" aria-hidden="true"></div>
+    <!-- หน้าต่างป๊อปอัพเฉพาะคอลัมน์ปัจจุบันที่กำลังขาน (แสดงเฉพาะบนสมาร์ทโฟน Android และ iOS เท่านั้น) -->
+    <div
+      id="mobile-column-popup"
+      class="mobile-popup-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="คอลัมน์ปัจจุบัน"
+    >
+      <div id="mobile-popup-card" class="mobile-popup-card">
+        <h2 id="mobile-popup-col-title" class="mobile-popup-title" aria-hidden="true">คอลัมน์ B</h2>
+        <div id="mobile-popup-meta" class="mobile-popup-meta" aria-hidden="true">
+          เลขที่ขาน: — | เวลา: 10 วินาที
+        </div>
+        <div id="mobile-popup-cells" class="mobile-popup-cells"></div>
+      </div>
+    </div>
   </div>
 
-  <!-- 4. หน้าสรุปผลเกมเมื่อแพ้หรือชนะการแข่งขัน (Result Screen — อิงการวาง Heading และปุ่มตามโค้ดเกมมวยปล้ำ) -->
+  <!-- 4. หน้าสรุปผลเกมเมื่อแพ้หรือชนะ (ด้านบนสุดคือหัวข้อผลแพ้หรือชนะอย่างเดียว ต่อด้วยรายละเอียด และปุ่มเล่นใหม่) -->
   <div id="result-screen" class="container text-center hidden">
     <h1 id="result-title" class="result-heading" tabindex="0"></h1>
     <p id="result-message" class="result-body" tabindex="0"></p>
     <button id="restart-btn" type="button" class="game-btn btn-restart btn-center-half">เล่นใหม่อีกครั้ง</button>
   </div>
 
+  <!-- Area สำหรับแจ้งข้อความชั่วคราวให้โปรแกรม Screen Reader (วางไว้ท้ายสุดและล้างข้อความอัตโนมัติหลังอ่าน เพื่อไม่ให้ค้างอยู่ด้านบนสุดของหน้า) -->
+  <div id="sr-announcer" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
+
   <!-- โหลดโมดูลระบบทั้งหมด -->
-  <script src="./config.js?v=9"></script>
-  <script src="./js/speechSystem.js?v=9"></script>
-  <script src="./js/ballDrawSystem.js?v=9"></script>
-  <script src="./js/boardSystem.js?v=9"></script>
-  <script src="./js/winCheckerSystem.js?v=9"></script>
-  <script src="./js/botSystem.js?v=9"></script>
-  <script src="./js/turnSystem.js?v=9"></script>
-  <script src="./js/gameManager.js?v=9"></script>
+  <script src="./config.js?v=10"></script>
+  <script src="./js/speechSystem.js?v=10"></script>
+  <script src="./js/ballDrawSystem.js?v=10"></script>
+  <script src="./js/boardSystem.js?v=10"></script>
+  <script src="./js/winCheckerSystem.js?v=10"></script>
+  <script src="./js/botSystem.js?v=10"></script>
+  <script src="./js/turnSystem.js?v=10"></script>
+  <script src="./js/gameManager.js?v=10"></script>
 </body>
 </html>
