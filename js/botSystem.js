@@ -9,8 +9,9 @@
 
   class BotSystem {
     /**
-     * ตรวจสอบว่าบอร์ดมีตัวเลขที่ระบบกำลังขานอยู่บนกระดานหรือไม่
-     * หากมี จะคืนค่าช่องที่พบและเวลาที่บอร์ดใช้ในการเลื่อนหา (3.8 - 6.8 วินาที) เพื่อให้ยุติธรรมและไม่ทับเสียงขานเลข
+     * ตรวจสอบว่าบอร์ดมีตัวเลขที่ระบบกำลังขานอยู่ในชุดตัวเลขของบอร์ดรอบนี้หรือไม่
+     * หากมี จะคืนค่าช่องที่พบและเวลาที่บอร์ดใช้เลื่อนหาภายในเวลา 20 วินาที
+     * โดยเว้นระยะให้เสียงขานตัวเลขและเสียงแจ้งสถานะ A1/A2 เล่นจบก่อนเสมอ ไม่ให้เสียงตีกัน
      */
     planPlacementForCalledBall(botBoard, calledNumber, boardSystem) {
       const targetCell = boardSystem.findUnmarkedCell(botBoard, calledNumber);
@@ -18,8 +19,11 @@
         return null;
       }
 
-      // จำลองเวลาที่บอร์ดไล่หาช่องบนตาราง 5x5 (ระหว่าง 3.8 ถึง 6.8 วินาที ภายในเวลาขาน 10 วินาที)
-      const reactionDelayMs = Math.floor(3800 + Math.random() * 3000);
+      const offsetInGroup = Math.max(0, (calledNumber - 1) % 15);
+      // จำลองเวลาที่บอร์ดเลื่อนปุ่มจากตัวเลขแรกของกลุ่มไปยังเลขที่ขาน (ประมาณ 5.2 ถึง 13.4 วินาที จากเวลาเต็ม 20 วินาที)
+      const reactionDelayMs = Math.floor(
+        5200 + offsetInGroup * 340 + Math.random() * 3400
+      );
 
       return {
         row: targetCell.row,

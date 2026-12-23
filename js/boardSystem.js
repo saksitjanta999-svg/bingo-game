@@ -102,6 +102,47 @@
       };
     }
 
+    /**
+     * คืนค่ารายการปุ่มตัวเลขเฉพาะที่ผู้เล่นมีจริงในรอบนั้น (24 ปุ่ม ไม่รวมช่อง FREE และไม่แสดงตัวเลขที่ผู้เล่นไม่มี)
+     * เรียงลำดับจากน้อยไปมากตามหมวด B -> I -> N -> G -> O ต่อเนื่องกัน
+     */
+    getSortedPlayerButtons(board) {
+      if (!board || !board.grid) return [];
+      const result = [];
+      for (let c = 0; c < 5; c++) {
+        const colCells = [];
+        for (let r = 0; r < 5; r++) {
+          const cell = board.grid[r][c];
+          if (cell && !cell.isFree && typeof cell.number === "number") {
+            colCells.push(cell);
+          }
+        }
+        colCells.sort((a, b) => a.number - b.number);
+        for (const item of colCells) {
+          result.push(item);
+        }
+      }
+      return result;
+    }
+
+    findCellByNumber(board, targetNumber) {
+      if (!board || !targetNumber) return null;
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          const cell = board.grid[r][c];
+          if (!cell.isFree && cell.number === targetNumber) {
+            return cell;
+          }
+        }
+      }
+      return null;
+    }
+
+    isNumberMarked(board, targetNumber) {
+      const cell = this.findCellByNumber(board, targetNumber);
+      return Boolean(cell && cell.marked);
+    }
+
     findUnmarkedCell(board, targetNumber) {
       if (!board || !targetNumber) return null;
       for (let r = 0; r < 5; r++) {

@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>bingo-game</title>
-  <link rel="stylesheet" href="./css/styles.css?v=12" />
+  <link rel="stylesheet" href="./css/styles.css?v=16" />
 </head>
 <body>
 
-  <!-- กลุ่มหน้าจอหลักทั้งหมด (จะถูกตั้งค่า inert + aria-hidden อัตโนมัติขณะป๊อปอัพคอลัมน์บนสมาร์ทโฟนเปิดอยู่ เพื่อล็อกไม่ให้ปัดหลุดออกจากป๊อปอัพ) -->
+  <!-- กลุ่มหน้าจอหลักทั้งหมด (จะถูกตั้งค่า inert + aria-hidden อัตโนมัติขณะหน้าปุ่มตัวเลขบนสมาร์ทโฟนเปิดอยู่ เพื่อล็อกไม่ให้ปัดหลุดออกจากปุ่ม B1–O75) -->
   <div id="app-screens-root" class="app-screens-root">
-    <!-- 1. หน้าแรกของเกม -->
+    <!-- 1. หน้าแรกของเกม (คงเดิมตามที่กำหนด) -->
     <div id="intro-screen" class="container text-center">
       <h1 id="intro-title" class="intro-heading" tabindex="0">เกมบิงโก BINGO</h1>
 
@@ -41,29 +41,29 @@
 
       <div id="howto-modal-body" class="intro-body text-left" tabindex="0">
         <p>
-          ยินดีต้อนรับสู่การแข่งขันเกมบิงโก แบบขานตัวเลขสด เตรียมสมาธิและประสาทสัมผัสของคุณให้พร้อม เพื่อฟังเสียงขานตัวเลข ค้นหาช่องบนตาราง และกดวางตัวเลขแข่งกับคู่ต่อสู้ให้ทันภายในเวลาที่กำหนด!
+          ยินดีต้อนรับสู่การแข่งขันเกมบิงโก แบบขานตัวเลขสด เตรียมสมาธิและประสาทสัมผัสของคุณให้พร้อม เพื่อฟังเสียงขานตัวเลข เลื่อนหาปุ่มตัวเลข และกดวางตัวเลขแข่งกับคู่ต่อสู้ให้ทันภายในเวลาที่กำหนด!
         </p>
         <ul>
           <li>
             <strong>รูปแบบการแข่งขัน (ตัดสินชนะ 2 ใน 3 รอบ):</strong> มีผู้เล่น 2 ฝ่าย คือ คุณ แข่งขันกับ "บอร์ด" แข่งขันกันทั้งหมดไม่เกิน 3 รอบ หากฝ่ายใดชนะ 2 รอบติดกันจะเป็นฝ่ายชนะการแข่งขันทันที แต่หากต่างฝ่ายต่างชนะคนละ 1 รอบ จะถือว่าเสมอกัน 1 ต่อ 1 และต้องไปตัดสินหาผู้ชนะในรอบที่ 3
           </li>
           <li>
-            <strong>ตารางกระดาน 5 คูณ 5:</strong> ในแต่ละรอบ ระบบจะสุ่มสร้างกระดานบิงโกขนาด 5 แถว 5 คอลัมน์ให้ใหม่ เรียงคอลัมน์แนวนอนจากซ้ายไปขวาเป็นหมวด B, I, N, G และ O โดยตัวเลขในแต่ละคอลัมน์จะถูกสุ่มคละสลับลำดับกันไม่เรียงเลข ได้แก่ หมวด B เลข 1 ถึง 15 (เช่น B5, B1, B7, B9, B3), หมวด I เลข 16 ถึง 30, หมวด N เลข 31 ถึง 45, หมวด G เลข 46 ถึง 60 และหมวด O เลข 61 ถึง 75 ส่วนช่องตรงกลางของคอลัมน์ N (แถวที่ 3) เป็นช่องฟรี FREE วางให้แล้วตั้งแต่เริ่มรอบ (ช่องที่วางแล้วจะอ่านคำว่า select นำหน้าตัวเลข เช่น select B2)
+            <strong>ชุดตัวเลขประจำรอบของคุณ:</strong> ในแต่ละรอบ คุณและบอร์ดจะได้รับชุดตัวเลขบิงโกของตนเองแบบสุ่ม โดยหน้าจอจะแสดง<strong>เฉพาะปุ่มตัวเลขที่คุณมีในรอบนั้น</strong> เรียงลำดับต่อเนื่องกันจากน้อยไปมากตามหมวด B, I, N, G และ O (ตัวเลขใดที่คุณไม่มีในรอบนั้นจะไม่แสดงขึ้นมาเลย และปุ่มที่วางแล้วจะอ่านคำว่า select นำหน้า เช่น select B2)
           </li>
           <li>
-            <strong>กระดานลับและเสียงวางตัวเลข:</strong> ต่างฝ่ายจะไม่เห็นตัวเลขบนกระดานของกันและกัน แต่จะได้ยินเสียงสัญญาณการวางตัวเลขทุกครั้งที่คุณหรือบอร์ดวางตัวเลขลงบนกระดานของตนเอง
+            <strong>เสียงแจ้งเตือนว่ามีหรือไม่มีตัวเลข และเสียงคู่แข่ง:</strong> เมื่อระบบขานตัวเลขจบแล้ว จะมีเสียงสัญญาณบอกให้รู้ทันทีว่าในรอบนี้คุณมีตัวเลขที่ขานหรือไม่ หากคุณเผลอกดวางตัวเลขผิดที่ไม่ใช่เลขที่ขาน โปรแกรมอ่านหน้าจอจะแจ้งเตือนพร้อมอ่านทวนว่าตอนนี้ระบบกำลังขานเลขอะไร และหากบอร์ดมีตัวเลขนั้น คุณจะได้ยินเสียงบอร์ดวางตัวเลขเช่นกัน
           </li>
           <li>
-            <strong>ระบบขานตัวเลขและเวลา 10 วินาที:</strong> ระบบจะขานตัวเลขโดยอัตโนมัติทีละหมายเลข คุณมีเวลาประมาณ 10 วินาทีในการเลื่อนหาและกดวางตัวเลข เมื่อครบ 10 วินาทีแล้วระบบจะขานตัวเลขถัดไปทันที
+            <strong>โฟกัสอัตโนมัติและเวลา 20 วินาที:</strong> เมื่อระบบขานตัวเลขในกลุ่มใด โฟกัสจะชี้ไปที่<strong>ตัวเลขแรกของกลุ่มนั้น</strong>โดยอัตโนมัติ (เช่น ขานกลุ่ม N โฟกัสจะชี้ที่ N31) คุณมีเวลา <strong>20 วินาที</strong> ในการเลื่อนหาและกดวางตัวเลข เมื่อครบ 20 วินาทีระบบจะขานตัวเลขใหม่ทันที
           </li>
           <li>
-            <strong>การควบคุมบนคอมพิวเตอร์ (Windows):</strong> กดปุ่ม <strong>ลูกศรซ้าย - ขวา</strong> เพื่อเลื่อนสำรวจคอลัมน์ B, I, N, G, O กดปุ่ม <strong>ลูกศรขึ้น - ลง</strong> เพื่อสำรวจตัวเลขแต่ละแถวในคอลัมน์นั้น และกดปุ่ม <strong>Enter</strong> เพื่อวางตัวเลขลงบนกระดาน
+            <strong>การควบคุมบนคอมพิวเตอร์ (Windows):</strong> กดปุ่ม <strong>ลูกศรขึ้น หรือ ลูกศรลง</strong> เพียงอย่างเดียวเพื่อเลื่อนไปตามปุ่มตัวเลข B1 ถึง O75 และกดปุ่ม <strong>Enter</strong> เพื่อวางตัวเลข
           </li>
           <li>
-            <strong>การควบคุมบนสมาร์ทโฟน (Android และ iOS):</strong> เมื่อระบบขานตัวเลขในคอลัมน์ใด จะมี<strong>หน้าต่างป๊อปอัพเฉพาะคอลัมน์นั้น</strong>เด้งขึ้นมาโดยอัตโนมัติ และโฟกัสจะชี้ไปที่ตัวเลขแรกของคอลัมน์ทันที ให้ใช้ <strong>1 นิ้วปัดซ้ายหรือปัดขวา</strong> เพื่อสำรวจตัวเลขทั้ง 5 ช่องของคอลัมน์นั้น และ<strong>แตะสองครั้ง</strong>เพื่อวางตัวเลข
+            <strong>การควบคุมบนสมาร์ทโฟน (Android และ iOS):</strong> ใช้ <strong>1 นิ้วปัดซ้ายหรือปัดขวา</strong> เพื่อเลื่อนไปตามปุ่มตัวเลข B1 ถึง O75 ที่เรียงต่อกัน และ<strong>แตะสองครั้ง</strong>เพื่อวางตัวเลข
           </li>
           <li>
-            <strong>เงื่อนไขการชนะในแต่ละรอบ:</strong> ฝ่ายใดวางตัวเลขเรียงครบ <strong>2 เส้น</strong> บนกระดานของตนเองได้ก่อน (แนวนอน 2 แถว, แนวตั้ง 2 คอลัมน์, หรือ แนวนอน 1 แถวรวมกับแนวตั้ง 1 คอลัมน์) จะเป็นผู้ชนะในรอบนั้นทันที!
+            <strong>เงื่อนไขการชนะในแต่ละรอบ:</strong> ฝ่ายใดวางตัวเลขในชุดของตนเองครบ <strong>2 เส้น</strong> ได้ก่อน จะเป็นผู้ชนะในรอบนั้นทันที!
           </li>
         </ul>
         <p class="intro-note">เคล็ดลับ: บนคีย์บอร์ดสามารถกดปุ่ม Esc เพื่อปิดหน้าต่างวิธีการเล่นนี้ได้ทันที</p>
@@ -79,7 +79,7 @@
       <h1 id="starting-message" class="starting-heading" tabindex="0">เตรียมตัว</h1>
     </div>
 
-    <!-- 3. หน้ากระดานแข่งขันหลัก (Game Screen) -->
+    <!-- 3. หน้าแข่งขันหลัก (Game Screen) -->
     <div id="game-screen" class="container hidden">
       <div id="game-background-info">
         <p id="round-title" class="match-heading" tabindex="0">รอบที่ 1 จาก 3</p>
@@ -89,7 +89,7 @@
             เลขที่ขาน: รอขานตัวเลข...
           </div>
           <div id="timer-display" class="timer-badge" aria-hidden="true">
-            เวลาวาง: 10 วินาที
+            เวลาวาง: 20 วินาที
           </div>
         </div>
 
@@ -104,29 +104,21 @@
         </div>
       </div>
 
-      <!-- ตารางกระดานบิงโก 5x5 เฉพาะบน Windows / Desktop (คงเดิม 100%) -->
+      <!-- แผงปุ่มตัวเลขเรียงลำดับ B1 ถึง O75 สำหรับ Windows / Desktop (กดลูกศรขึ้น-ลง และ Enter) -->
       <section id="desktop-board-section" class="board-panel" aria-labelledby="heading-player-board">
         <div class="board-panel-header">
-          <h2 id="heading-player-board">กระดานบิงโกของคุณ (5 × 5)</h2>
+          <h2 id="heading-player-board">ชุดปุ่มตัวเลขของคุณ</h2>
           <span id="player-line-status" class="board-line-badge">ทำครบแล้ว 0 / 2 เส้น</span>
-        </div>
-
-        <div class="bingo-col-headers" aria-hidden="true">
-          <span>B</span>
-          <span>I</span>
-          <span>N</span>
-          <span>G</span>
-          <span>O</span>
         </div>
 
         <div
           id="player-bingo-table"
-          class="bingo-css-grid"
+          class="number-pad-grid"
           role="application"
         ></div>
 
         <p class="kbd-guide-line">
-          ลูกศรซ้าย-ขวา: เลือกคอลัมน์ B I N G O | ลูกศรขึ้น-ลง: เลือกแถว 1–5 | Enter: วางตัวเลขบนกระดาน
+          ลูกศรขึ้น-ลง: เลื่อนปุ่มในชุดตัวเลขของคุณ | Enter: กดวางตัวเลข
         </p>
       </section>
 
@@ -139,7 +131,7 @@
       </div>
     </div>
 
-    <!-- 4. หน้าสรุปผลเกมเมื่อแพ้หรือชนะ (ด้านบนสุดคือหัวข้อผลแพ้หรือชนะอย่างเดียว ต่อด้วยรายละเอียด และปุ่มเล่นใหม่) -->
+    <!-- 4. หน้าสรุปผลเกมเมื่อแพ้หรือชนะ (คงเดิมตามที่กำหนด) -->
     <div id="result-screen" class="container text-center hidden">
       <h1 id="result-title" class="result-heading" tabindex="0"></h1>
       <p id="result-message" class="result-body" tabindex="0"></p>
@@ -147,38 +139,30 @@
     </div>
 
     <!-- Area สำหรับแจ้งข้อความชั่วคราวให้โปรแกรม Screen Reader -->
-    <div id="sr-announcer" aria-live="assertive" aria-atomic="true" class="sr-only"></div>
+    <div id="sr-announcer" role="alert" aria-live="assertive" aria-atomic="true" aria-hidden="true" class="live-feedback-banner hidden"></div>
   </div>
 
-  <!-- หน้าต่างป๊อปอัพ <dialog> มาตรฐาน Top-Layer สำหรับสมาร์ทโฟน (Android TalkBack / iOS VoiceOver)
-       - มีเฉพาะปุ่มตัวเลข 5 ช่องของคอลัมน์ปัจจุบันใน Accessibility Tree เท่านั้น
-       - ปัดซ้ายสุดจะหยุดที่ตัวเลขแรก ปัดขวาสุดจะหยุดที่ตัวเลขสุดท้าย ไม่หลุดออกนอกป๊อปอัพ
-       - ไม่มีการอัปเดต DOM รายวินาทีเพื่อให้ iOS VoiceOver ปัดได้ลื่นไหลไร้การหน่วง -->
+  <!-- หน้าต่างปุ่มชุดตัวเลขของผู้เล่นแบบ Top-Layer <dialog> สำหรับสมาร์ทโฟน (Android TalkBack / iOS VoiceOver) -->
   <dialog id="mobile-column-popup" class="mobile-popup-dialog hidden">
     <div id="mobile-popup-card" class="mobile-popup-card">
-      <div id="mobile-popup-col-title" class="mobile-popup-title" aria-hidden="true">คอลัมน์ B</div>
+      <div id="mobile-popup-col-title" class="mobile-popup-title" aria-hidden="true">ชุดปุ่มตัวเลขของคุณ</div>
       <div id="mobile-popup-meta" class="mobile-popup-meta" aria-hidden="true">ขาน: —</div>
       <div class="mobile-timer-track" aria-hidden="true">
         <div id="mobile-timer-bar" class="mobile-timer-bar"></div>
       </div>
-      <div id="mobile-popup-cells" class="mobile-popup-cells">
-        <button type="button" id="mobile-slot-0" class="bingo-cell cell-unmarked" data-slot="0"><span class="cell-main-text" aria-hidden="true"></span><span class="cell-sub-status" aria-hidden="true"></span></button>
-        <button type="button" id="mobile-slot-1" class="bingo-cell cell-unmarked" data-slot="1"><span class="cell-main-text" aria-hidden="true"></span><span class="cell-sub-status" aria-hidden="true"></span></button>
-        <button type="button" id="mobile-slot-2" class="bingo-cell cell-unmarked" data-slot="2"><span class="cell-main-text" aria-hidden="true"></span><span class="cell-sub-status" aria-hidden="true"></span></button>
-        <button type="button" id="mobile-slot-3" class="bingo-cell cell-unmarked" data-slot="3"><span class="cell-main-text" aria-hidden="true"></span><span class="cell-sub-status" aria-hidden="true"></span></button>
-        <button type="button" id="mobile-slot-4" class="bingo-cell cell-unmarked" data-slot="4"><span class="cell-main-text" aria-hidden="true"></span><span class="cell-sub-status" aria-hidden="true"></span></button>
-      </div>
+      <div id="mobile-popup-cells" class="mobile-keypad-grid"></div>
+      <div id="mobile-sr-announcer" role="alert" aria-live="assertive" aria-atomic="true" aria-hidden="true" class="live-feedback-banner hidden"></div>
     </div>
   </dialog>
 
   <!-- โหลดโมดูลระบบทั้งหมด -->
-  <script src="./config.js?v=12"></script>
-  <script src="./js/speechSystem.js?v=12"></script>
-  <script src="./js/ballDrawSystem.js?v=12"></script>
-  <script src="./js/boardSystem.js?v=12"></script>
-  <script src="./js/winCheckerSystem.js?v=12"></script>
-  <script src="./js/botSystem.js?v=12"></script>
-  <script src="./js/turnSystem.js?v=12"></script>
-  <script src="./js/gameManager.js?v=12"></script>
+  <script src="./config.js?v=16"></script>
+  <script src="./js/speechSystem.js?v=16"></script>
+  <script src="./js/ballDrawSystem.js?v=16"></script>
+  <script src="./js/boardSystem.js?v=16"></script>
+  <script src="./js/winCheckerSystem.js?v=16"></script>
+  <script src="./js/botSystem.js?v=16"></script>
+  <script src="./js/turnSystem.js?v=16"></script>
+  <script src="./js/gameManager.js?v=16"></script>
 </body>
 </html>

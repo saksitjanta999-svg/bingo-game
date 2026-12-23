@@ -16,6 +16,8 @@
   const AUDIO_PATHS = {
     startGame: "./Audio/Start%20game.mp3",
     soundGame: "./Audio/Sound%20game.mp3",
+    a1: "./Audio/A1.mp3",
+    a2: "./Audio/A2.mp3",
     yes: "./Audio/Yes.mp3",
     win1: "./Audio/Win%201.wav",
     no2: "./Audio/No2.wav",
@@ -35,7 +37,11 @@
       this.bgmAudio = null;
       this.activeOneShotAudio = null;
       this.activeBallCallAudio = null;
+      this.activeHintAudio = null;
+      this._hintDelayTimer = null;
       this._srTimer = null;
+      this._srAutoClearTimer = null;
+      this._lastAnnounceAt = 0;
       this.lastAnnouncementText = "";
 
       this._initBgm();
@@ -75,7 +81,22 @@
       } catch (_) {}
     }
 
+    stopHintAudio() {
+      if (this._hintDelayTimer) {
+        window.clearTimeout(this._hintDelayTimer);
+        this._hintDelayTimer = null;
+      }
+      if (this.activeHintAudio) {
+        try {
+          this.activeHintAudio.pause();
+          this.activeHintAudio.currentTime = 0;
+        } catch (_) {}
+        this.activeHintAudio = null;
+      }
+    }
+
     stopBallCallAudio() {
+      this.stopHintAudio();
       if (this.activeBallCallAudio) {
         try {
           this.activeBallCallAudio.pause();
@@ -113,12 +134,41 @@
       const srEl = document.getElementById("sr-announcer");
       if (srEl) {
         srEl.textContent = "";
+        srEl.setAttribute("aria-hidden", "true");
+        srEl.classList.add("hidden");
+      }
+      const mobileSrEl = document.getElementById("mobile-sr-announcer");
+      if (mobileSrEl) {
+        mobileSrEl.textContent = "";
+        mobileSrEl.setAttribute("aria-hidden", "true");
+        mobileSrEl.classList.add("hidden");
       }
     }
 
+    clearMobileAnnouncerIfSettled() {
+      if (window.performance.now() - this._lastAnnounceAt < 650) {
+        return;
+      }
+      const mobileSrEl = document.getElementById("mobile-sr-announcer");
+      if (mobileSrEl && mobileSrEl.textContent !== "") {
+        mobileSrEl.textContent = "";
+        mobileSrEl.setAttribute("aria-hidden", "true");
+        mobileSrEl.classList.add("hidden");
+      }
+    }
+
+    _getActiveAnnouncerElement() {
+      const dialog = document.getElementById("mobile-column-popup");
+      if (dialog && dialog.open) {
+        const mobileSrEl = document.getElementById("mobile-sr-announcer");
+        if (mobileSrEl) return mobileSrEl;
+      }
+      return document.getElementById("sr-announcer");
+    }
+
     /**
-     * ส่งข้อความให้โปรแกรม Screen Reader อ่านผ่าน #sr-announcer แล้วล้างข้อความออกอัตโนมัติ
-     * เพื่อไม่ให้มีข้อความค้างอยู่ด้านบน/ด้านล่างของหน้าจอเวลาปัดนิ้วสำรวจ
+     * ส่งข้อความให้โปรแกรม Screen Reader อ่านได้ทั้งบน Windows (NVDA) และบนสมาร์ทโฟน (TalkBack / VoiceOver ภายใน <dialog>)
+     * แล้วล้างข้อความพร้อมซ่อน aria-hidden อัตโนมัติเพื่อไม่ให้มีข้อความค้างเวลาปัดนิ้วสำรวจ
      */
     announce(message, alsoWriteBanner) {
       if (!message) return;
@@ -126,6 +176,7 @@
       if (!cleanMsg) return;
 
       this.lastAnnouncementText = cleanMsg;
+      this._lastAnnounceAt = window.performance.now();
 
       if (alsoWriteBanner !== false) {
         const banner = document.getElementById("live-status-display");
@@ -135,21 +186,47 @@
       }
 
       const srEl = document.getElementById("sr-announcer");
-      if (srEl) {
+      const mobileSrEl = document.getElementById("mobile-sr-announcer");
+      const targetEl = this._getActiveAnnouncerElement();
+
+      if (targetEl) {
         if (this._srTimer) {
           window.clearTimeout(this._srTimer);
         }
         if (this._srAutoClearTimer) {
           window.clearTimeout(this._srAutoClearTimer);
         }
-        srEl.textContent = "";
+        if (srEl) {
+          srEl.textContent = "";
+          if (srEl !== targetEl) {
+            srEl.setAttribute("aria-hidden", "true");
+            srEl.classList.add("hidden");
+          }
+        }
+        if (mobileSrEl) {
+          mobileSrEl.textContent = "";
+          if (mobileSrEl !== targetEl) {
+            mobileSrEl.setAttribute("aria-hidden", "true");
+            mobileSrEl.classList.add("hidden");
+          }
+        }
+
+        targetEl.classList.remove("hidden");
+        targetEl.removeAttribute("aria-hidden");
+
         this._srTimer = window.setTimeout(() => {
-          srEl.textContent = cleanMsg;
+          const activeTarget = this._getActiveAnnouncerElement() || targetEl;
+          activeTarget.classList.remove("hidden");
+          activeTarget.removeAttribute("aria-hidden");
+          activeTarget.textContent = cleanMsg;
+          this._lastAnnounceAt = window.performance.now();
           this._srAutoClearTimer = window.setTimeout(() => {
-            if (srEl.textContent === cleanMsg) {
-              srEl.textContent = "";
+            if (activeTarget.textContent === cleanMsg) {
+              activeTarget.textContent = "";
+              activeTarget.setAttribute("aria-hidden", "true");
+              activeTarget.classList.add("hidden");
             }
-          }, 1800);
+          }, 2600);
         }, 45);
       }
     }
@@ -204,9 +281,44 @@
     }
 
     /**
+     * เล่นเสียงแจ้งผู้เล่นหลังจากเสียงขานตัวเลขจบแล้ว:
+     * - มีตัวเลขที่ขาน (hasNumber === true)  -> เล่น A2.mp3
+     * - ไม่มีตัวเลขที่ขาน (hasNumber === false) -> เล่น A1.mp3
+     */
+    playPlayerHaveStatusSound(hasNumber) {
+      this.stopHintAudio();
+      const src = hasNumber ? AUDIO_PATHS.a2 : AUDIO_PATHS.a1;
+      this._hintDelayTimer = window.setTimeout(() => {
+        this._hintDelayTimer = null;
+        try {
+          const audio = new Audio(src);
+          audio.volume = 1.0;
+          this.activeHintAudio = audio;
+          audio.onended = () => {
+            if (this.activeHintAudio === audio) {
+              this.activeHintAudio = null;
+            }
+          };
+          audio.onerror = () => {
+            if (this.activeHintAudio === audio) {
+              this.activeHintAudio = null;
+            }
+          };
+          const p = audio.play();
+          if (p && typeof p.catch === "function") {
+            p.catch(() => {});
+          }
+        } catch (_) {}
+      }, 100);
+    }
+
+    /**
      * เล่นเสียงการวางตัวเลข (Yes.mp3)
      */
-    playPlacementSound() {
+    playPlacementSound(stopHintFirst = false) {
+      if (stopHintFirst) {
+        this.stopHintAudio();
+      }
       try {
         const audio = new Audio(AUDIO_PATHS.yes);
         audio.volume = 1.0;

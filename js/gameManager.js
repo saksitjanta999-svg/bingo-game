@@ -1,17 +1,17 @@
 /**
- * ระบบจัดการเกมและระบบควบคุมสำหรับ Screen Reader ทุกแพลตฟอร์ม (GameManager)
- * - บน Windows (NVDA / JAWS): คงโครงสร้างและการควบคุมเดิมไว้ 100% ทุกประการ
- * - บนสมาร์ทโฟน (Android TalkBack / iOS VoiceOver):
- *   1) ใช้ Top-Layer <dialog> (.showModal()) พร้อมตั้งค่า inert + aria-hidden ให้หน้าจอพื้นหลังทั้งหมด
- *      เพื่อให้ปัดซ้ายสุดหยุดที่ตัวเลขแรก และปัดขวาสุดหยุดที่ตัวเลขสุดท้ายของคอลัมน์ปัจจุบัน ไม่หลุดออกนอกป๊อปอัพ
- *   2) ใช้ปุ่มถาวร 5 ช่อง (#mobile-slot-0 ถึง #mobile-slot-4) อัปเดตข้อมูลแทนการลบสร้างใหม่ (ไม่ใช้ innerHTML = "")
- *      และย้ายโฟกัสไปที่ตัวเลขแรก (#mobile-slot-0) ทันทีเมื่อขานตัวเลขใหม่ ป้องกัน TalkBack หลุดโฟกัสไปอ่านชื่อเว็บ
- *   3) ตัดการแก้ไข DOM ทุก 1 วินาทีบนสมาร์ทโฟน เพื่อให้ iOS VoiceOver ปัดซ้าย-ขวาได้ลื่นไหลไม่หน่วง
+ * ระบบจัดการเกมและระบบควบคุมปุ่มตัวเลขประจำรอบสำหรับ Screen Reader ทุกแพลตฟอร์ม (GameManager)
+ * - แสดงเฉพาะปุ่มตัวเลขที่ผู้เล่นมีจริงในชุดตัวเลขของรอบนั้น (24 ปุ่ม เรียงจากน้อยไปมาก B -> I -> N -> G -> O)
+ *   ตัวเลขใดที่ผู้เล่นไม่มีในรอบนั้น (เช่น ขาน B1 แต่ผู้เล่นไม่มี B1) จะไม่ถูกแสดงขึ้นมาในชุดตัวเลขเลย
+ * - บน Windows (NVDA / JAWS): กดลูกศรขึ้น-ลง เพียงอย่างเดียวเพื่อเลื่อนปุ่มในชุดตัวเลข และกด Enter เพื่อวางตัวเลข
+ * - บนสมาร์ทโฟน (Android TalkBack / iOS VoiceOver): ใช้ Top-Layer <dialog> (.showModal()) ล็อกพื้นหลังด้วย inert
+ *   ใช้ 1 นิ้วปัดซ้าย-ขวา เลื่อนปุ่มตัวเลขที่มีโดยหยุดสุดที่ปุ่มแรกและปุ่มสุดท้าย และแตะสองครั้งเพื่อวางตัวเลข
+ * - เมื่อผู้เล่นกดวางเลขผิด (ไม่ใช่ตัวเลขที่ระบบกำลังขาน) โปรแกรมอ่านหน้าจอจะอ่านแจ้งทันทีว่า
+ *   "นี่ไม่ใช่ตัวเลขที่ขาน ตอนนี้ระบบกำลังขานเลข ..." ทั้งบน Windows และสมาร์ทโฟน
  */
 (function () {
   "use strict";
 
-  const CATEGORY_TO_COL = { B: 0, I: 1, N: 2, G: 3, O: 4 };
+  const PLAYER_BUTTON_COUNT = 24;
 
   function detectMobileScreenReaderOS() {
     try {
@@ -46,14 +46,13 @@
       this.botSystem = new M.BotSystem();
 
       this.howToPlayOpen = false;
-      this.activeMobileColIndex = null;
       this.eventLogs = [];
+      this.currentPlayerCells = []; // รายการช่องตัวเลขที่ผู้เล่นมีในรอบปัจจุบัน (24 ปุ่ม เรียง B -> O)
 
       this.navState = {
         zone: "INTRO",
         index: 0,
-        row: 2,
-        col: 2
+        slotIndex: 0 // ตำแหน่งปุ่มในชุดตัวเลขของผู้เล่น (0..23)
       };
 
       this.turnSystem = new M.TurnSystem({
@@ -74,15 +73,159 @@
     }
 
     init() {
+      this._buildPersistentSlotButtons();
       this._bindButtons();
-      this._bindMobileSlotButtons();
       this._bindKeyboardController();
       this.turnSystem.initPreGame();
     }
 
+    /**
+     * สร้างปุ่มถาวร 24 ปุ่มสำหรับแสดงเฉพาะชุดตัวเลขที่ผู้เล่นมีในแต่ละรอบ (ไม่ใช้ innerHTML = "" ระหว่างเล่นเพื่อไม่ให้โฟกัสหลุด)
+     */
+    _buildPersistentSlotButtons() {
+      const desktopPad = document.getElementById("player-bingo-table");
+      const mobilePad = document.getElementById("mobile-popup-cells");
+      const dialog = document.getElementById("mobile-column-popup");
+
+      if (dialog) {
+        dialog.addEventListener("cancel", (e) => {
+          e.preventDefault();
+        });
+        dialog.addEventListener(
+          "touchstart",
+          () => {
+            this.speechSystem.clearMobileAnnouncerIfSettled();
+          },
+          { passive: true }
+        );
+      }
+
+      if (desktopPad) {
+        desktopPad.innerHTML = "";
+        for (let slot = 0; slot < PLAYER_BUTTON_COUNT; slot++) {
+          const btn = this._createSlotButtonElement(
+            "desktop-slot",
+            slot,
+            slot === 0
+          );
+          btn.addEventListener("click", () => {
+            this._focusDesktopSlotButton(slot, false);
+            this._activateSlot(slot);
+          });
+          desktopPad.appendChild(btn);
+        }
+      }
+
+      if (mobilePad) {
+        mobilePad.innerHTML = "";
+        for (let slot = 0; slot < PLAYER_BUTTON_COUNT; slot++) {
+          const btn = this._createSlotButtonElement("mobile-slot", slot, true);
+          btn.addEventListener("click", () => {
+            this.navState.slotIndex = slot;
+            this._activateSlot(slot);
+          });
+          mobilePad.appendChild(btn);
+        }
+      }
+    }
+
+    _createSlotButtonElement(prefix, slot, allowNaturalTab) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = `${prefix}-${slot}`;
+      btn.className = "bingo-cell cell-unmarked";
+      btn.setAttribute("data-slot", String(slot));
+      btn.setAttribute("tabindex", allowNaturalTab ? "0" : "-1");
+
+      const mainSpan = document.createElement("span");
+      mainSpan.className = "cell-main-text";
+      mainSpan.setAttribute("aria-hidden", "true");
+
+      const subSpan = document.createElement("span");
+      subSpan.className = "cell-sub-status";
+      subSpan.setAttribute("aria-hidden", "true");
+
+      btn.appendChild(mainSpan);
+      btn.appendChild(subSpan);
+      return btn;
+    }
+
+    _activateSlot(slot) {
+      const cell = this.currentPlayerCells[slot];
+      if (!cell || typeof cell.number !== "number") return;
+      this.turnSystem.playerTryPlaceNumber(cell.number);
+    }
+
+    _applySlotCellState(btn, cell, isCompletedLine) {
+      if (!btn || !cell) return;
+      const code = cell.label;
+      const isMarked = Boolean(cell.marked);
+
+      btn.className = isMarked
+        ? "bingo-cell cell-marked"
+        : "bingo-cell cell-unmarked";
+      if (isCompletedLine) {
+        btn.classList.add("cell-in-completed-line");
+      }
+
+      btn.setAttribute("data-num", String(cell.number));
+      btn.setAttribute("data-category", cell.category);
+      btn.setAttribute("aria-label", isMarked ? `select ${code}` : code);
+
+      const mainSpan = btn.querySelector(".cell-main-text");
+      const subSpan = btn.querySelector(".cell-sub-status");
+      if (mainSpan) {
+        mainSpan.textContent = isMarked ? `✓ ${code}` : code;
+      }
+      if (subSpan) {
+        subSpan.textContent = isMarked ? "select" : "";
+      }
+    }
+
+    /**
+     * อัปเดตปุ่มทั้ง 24 ช่องให้แสดงเฉพาะตัวเลขที่ผู้เล่นมีในชุดตัวเลขของรอบนั้น (เรียงลำดับ B -> I -> N -> G -> O)
+     * เลขที่ผู้เล่นไม่มีในรอบนั้นจะไม่ปรากฏในชุดปุ่มเลย
+     */
+    refreshAllNumberButtons() {
+      const board = this.turnSystem.playerBoard;
+      if (!board) return;
+
+      this.currentPlayerCells = this.boardSystem.getSortedPlayerButtons(board);
+      const evalRep = this.winCheckerSystem.evaluateBoard(board);
+
+      for (let slot = 0; slot < this.currentPlayerCells.length; slot++) {
+        const cell = this.currentPlayerCells[slot];
+        const inLine =
+          cell.marked &&
+          (evalRep.completedRows.includes(cell.row + 1) ||
+            evalRep.completedCols.some((cc) => cc.colIndex === cell.col));
+
+        this._applySlotCellState(
+          document.getElementById(`desktop-slot-${slot}`),
+          cell,
+          inLine
+        );
+        this._applySlotCellState(
+          document.getElementById(`mobile-slot-${slot}`),
+          cell,
+          inLine
+        );
+      }
+    }
+
+    _getFirstSlotForCategory(category) {
+      const idx = this.currentPlayerCells.findIndex(
+        (c) => c && c.category === category
+      );
+      return idx !== -1 ? idx : 0;
+    }
+
     addLog(message) {
-      if (this.isMobileOS && this.turnSystem && this.turnSystem.phase === "ROUND_PLAYING") {
-        // บนสมาร์ทโฟนงดการเพิ่มโหนด log ลง DOM ขณะกำลังเล่น เพื่อให้ Accessibility Tree ของ iOS นิ่งและปัดลื่นที่สุด
+      if (
+        this.isMobileOS &&
+        this.turnSystem &&
+        this.turnSystem.phase === "ROUND_PLAYING"
+      ) {
         return;
       }
       const clean = String(message).trim();
@@ -127,28 +270,6 @@
           this.eventLogs = [];
           this._renderLogs();
           this.turnSystem.initPreGame();
-        });
-      }
-    }
-
-    /**
-     * ผูกเหตุการณ์ปุ่มถาวรทั้ง 5 ช่องในป๊อปอัพบนสมาร์ทโฟนเพียงครั้งเดียว (ไม่ลบสร้างใหม่เพื่อไม่ให้โฟกัสหลุด)
-     */
-    _bindMobileSlotButtons() {
-      const dialog = document.getElementById("mobile-column-popup");
-      if (dialog) {
-        dialog.addEventListener("cancel", (e) => {
-          // ป้องกันการกดย้อนกลับแล้วป๊อปอัพปิดเองระหว่างกำลังขานตัวเลข
-          e.preventDefault();
-        });
-      }
-
-      for (let slotIdx = 0; slotIdx < 5; slotIdx++) {
-        const btn = document.getElementById(`mobile-slot-${slotIdx}`);
-        if (!btn) continue;
-        btn.addEventListener("click", () => {
-          if (typeof this.activeMobileColIndex !== "number") return;
-          this.turnSystem.playerTryPlaceCell(slotIdx, this.activeMobileColIndex);
         });
       }
     }
@@ -223,22 +344,56 @@
       list[clamped].focus({ preventScroll: false });
     }
 
-    _focusBoardCell(row, col) {
+    _focusDesktopSlotButton(slot, forceRefocusEvent = false) {
       if (this.isMobileOS) return false;
-      const cellEl = document.getElementById(`cell-player-${row}-${col}`);
-      if (!cellEl) return false;
+      const maxIdx = Math.max(0, this.currentPlayerCells.length - 1);
+      const clamped = Math.max(0, Math.min(maxIdx, slot));
+      const targetBtn = document.getElementById(`desktop-slot-${clamped}`);
+      if (!targetBtn) return false;
 
-      this.navState.zone = "BOARD";
-      this.navState.row = row;
-      this.navState.col = col;
+      const prevBtn = document.getElementById(
+        `desktop-slot-${this.navState.slotIndex}`
+      );
+      if (prevBtn && prevBtn !== targetBtn) {
+        prevBtn.setAttribute("tabindex", "-1");
+      }
 
-      document
-        .querySelectorAll("#player-bingo-table [data-cell='true']")
-        .forEach((el) => {
-          el.setAttribute("tabindex", el === cellEl ? "0" : "-1");
-        });
-      cellEl.setAttribute("tabindex", "0");
-      cellEl.focus({ preventScroll: false });
+      this.navState.zone = "KEYPAD";
+      this.navState.slotIndex = clamped;
+      targetBtn.setAttribute("tabindex", "0");
+
+      if (forceRefocusEvent && document.activeElement === targetBtn) {
+        const altSlot = clamped === 0 ? maxIdx : 0;
+        const altBtn = document.getElementById(`desktop-slot-${altSlot}`);
+        if (altBtn) {
+          altBtn.focus({ preventScroll: true });
+        }
+      }
+
+      targetBtn.scrollIntoView({ block: "nearest" });
+      targetBtn.focus({ preventScroll: true });
+      return true;
+    }
+
+    _focusMobileSlotButton(slot, forceRefocusEvent = false) {
+      const maxIdx = Math.max(0, this.currentPlayerCells.length - 1);
+      const clamped = Math.max(0, Math.min(maxIdx, slot));
+      const targetBtn = document.getElementById(`mobile-slot-${clamped}`);
+      if (!targetBtn) return false;
+
+      this.navState.zone = "KEYPAD";
+      this.navState.slotIndex = clamped;
+
+      if (forceRefocusEvent && document.activeElement === targetBtn) {
+        const altSlot = clamped === 0 ? maxIdx : 0;
+        const altBtn = document.getElementById(`mobile-slot-${altSlot}`);
+        if (altBtn) {
+          altBtn.focus({ preventScroll: true });
+        }
+      }
+
+      targetBtn.scrollIntoView({ block: "nearest" });
+      targetBtn.focus({ preventScroll: true });
       return true;
     }
 
@@ -294,7 +449,10 @@
               e.preventDefault();
               e.stopImmediatePropagation();
               this.closeHowToPlayModal();
-            } else if (this.isMobileOS && this.turnSystem.phase === "ROUND_PLAYING") {
+            } else if (
+              this.isMobileOS &&
+              this.turnSystem.phase === "ROUND_PLAYING"
+            ) {
               e.preventDefault();
               e.stopImmediatePropagation();
             }
@@ -404,88 +562,67 @@
             return;
           }
 
-          // 4. กรณีโหมดสมาร์ทโฟนและต่อคีย์บอร์ดภายนอก (จำกัดสุดที่ตัวเลขแรกและตัวเลขสุดท้ายของป๊อปอัพ)
-          if (this.isMobileOS) {
-            const popupBtns = this._getMobileSlotButtons();
-            if (popupBtns.length === 0) return;
+          const maxSlot = Math.max(0, this.currentPlayerCells.length - 1);
 
+          // 4. โหมดสมาร์ทโฟนกรณีต่อคีย์บอร์ดภายนอก (เลื่อนเฉพาะปุ่มที่มีในชุดตัวเลข หยุดสุดที่ปุ่มแรกและปุ่มสุดท้าย)
+          if (this.isMobileOS) {
             e.preventDefault();
             e.stopImmediatePropagation();
-
-            let idx = popupBtns.indexOf(document.activeElement);
-            if (idx === -1) idx = 0;
+            this._syncActiveKeypadSlot("mobile-slot-");
 
             if (isEnter) {
               if (e.repeat || this._enterKeyHeld) return;
               this._enterKeyHeld = true;
               this._suppressNativeKbdClickUntil = window.performance.now() + 280;
-              popupBtns[idx].click();
+              this._activateSlot(this.navState.slotIndex);
               return;
             }
 
             if (key === "ArrowRight" || key === "ArrowDown") {
-              if (idx < popupBtns.length - 1) {
-                popupBtns[idx + 1].focus();
+              if (this.navState.slotIndex < maxSlot) {
+                this._focusMobileSlotButton(this.navState.slotIndex + 1, false);
               }
             } else if (key === "ArrowLeft" || key === "ArrowUp") {
-              if (idx > 0) {
-                popupBtns[idx - 1].focus();
+              if (this.navState.slotIndex > 0) {
+                this._focusMobileSlotButton(this.navState.slotIndex - 1, false);
               }
             }
             return;
           }
 
-          // 5. หน้ากระดานแข่งขันหลักบน Windows / Desktop (คงเดิม 100%)
+          // 5. หน้าปุ่มตัวเลขบน Windows (กดเฉพาะลูกศรขึ้น และ ลูกศรลง เท่านั้น และ Enter เพื่อวางตัวเลข)
           e.preventDefault();
           e.stopImmediatePropagation();
 
           const activeEl = document.activeElement;
-          const isFocusedOnBoardCell =
-            activeEl && activeEl.id && activeEl.id.startsWith("cell-player-");
+          const isFocusedOnDesktopBtn =
+            activeEl && activeEl.id && activeEl.id.startsWith("desktop-slot-");
 
-          if (!isFocusedOnBoardCell) {
-            this._focusBoardCell(this.navState.row, this.navState.col);
+          if (!isFocusedOnDesktopBtn) {
+            this._focusDesktopSlotButton(this.navState.slotIndex, false);
             if (isArrow) return;
           } else {
-            this._syncBoardActiveCoords();
+            this._syncActiveKeypadSlot("desktop-slot-");
           }
 
           if (isEnter) {
             if (e.repeat || this._enterKeyHeld) return;
             this._enterKeyHeld = true;
             this._suppressNativeKbdClickUntil = window.performance.now() + 280;
-
-            this.turnSystem.playerTryPlaceCell(this.navState.row, this.navState.col);
+            this._activateSlot(this.navState.slotIndex);
             return;
           }
 
-          const { row, col } = this.navState;
-
-          if (key === "ArrowLeft") {
-            if (col === 0) return;
-            this._focusBoardCell(row, col - 1);
-          } else if (key === "ArrowRight") {
-            if (col === 4) return;
-            this._focusBoardCell(row, col + 1);
+          if (key === "ArrowDown") {
+            if (this.navState.slotIndex >= maxSlot) return;
+            this._focusDesktopSlotButton(this.navState.slotIndex + 1, false);
           } else if (key === "ArrowUp") {
-            if (row === 0) return;
-            this._focusBoardCell(row - 1, col);
-          } else if (key === "ArrowDown") {
-            if (row === 4) return;
-            this._focusBoardCell(row + 1, col);
+            if (this.navState.slotIndex <= 0) return;
+            this._focusDesktopSlotButton(this.navState.slotIndex - 1, false);
           }
         },
         true
       );
-    }
-
-    _getMobileSlotButtons() {
-      const btns = [];
-      for (let i = 0; i < 5; i++) {
-        const b = document.getElementById(`mobile-slot-${i}`);
-        if (b) btns.push(b);
-      }
-      return btns;
     }
 
     _syncListActiveIndex(zoneName) {
@@ -497,20 +634,20 @@
       }
     }
 
-    _syncBoardActiveCoords() {
+    _syncActiveKeypadSlot(prefix) {
       const el = document.activeElement;
-      if (!el || !el.id || !el.id.startsWith("cell-player-")) return;
-      const r = parseInt(el.getAttribute("data-row") || "2", 10);
-      const c = parseInt(el.getAttribute("data-col") || "2", 10);
-      this.navState.zone = "BOARD";
-      this.navState.row = r;
-      this.navState.col = c;
+      if (!el || !el.id || !el.id.startsWith(prefix)) return;
+      const s = parseInt(el.getAttribute("data-slot") || "0", 10);
+      if (
+        Number.isInteger(s) &&
+        s >= 0 &&
+        s < Math.max(1, this.currentPlayerCells.length)
+      ) {
+        this.navState.zone = "KEYPAD";
+        this.navState.slotIndex = s;
+      }
     }
 
-    /**
-     * ล็อกหน้าจอพื้นหลังทั้งหมดด้วย inert + aria-hidden ขณะป๊อปอัพคอลัมน์บนสมาร์ทโฟนเปิดอยู่
-     * เพื่อให้ปัดซ้ายสุดหยุดที่ตัวเลขแรก และปัดขวาสุดหยุดที่ตัวเลขสุดท้ายของคอลัมน์ ไม่สามารถปัดหลุดออกจากป๊อปอัพได้
-     */
     _setAppRootInertForMobilePopup(isLocked) {
       const appRoot = document.getElementById("app-screens-root");
       if (!appRoot) return;
@@ -536,52 +673,46 @@
         } catch (_) {}
         dialog.classList.add("hidden");
       }
-      this.activeMobileColIndex = null;
     }
 
     /**
-     * บนสมาร์ทโฟน: เมื่อระบบขานตัวเลขใหม่
-     * 1) อัปเดตปุ่มถาวรทั้ง 5 ช่อง (#mobile-slot-0 ถึง #mobile-slot-4) เป็นตัวเลขของคอลัมน์ที่กำลังขาน (โดยไม่ทำลายปุ่มเดิม)
-     * 2) เปิด Top-Layer <dialog>.showModal() ก่อนซ่อนหน้าอื่น และล็อกพื้นหลังด้วย inert
-     * 3) ชี้โฟกัสของ TalkBack / VoiceOver ไปที่ตัวเลขแรกของคอลัมน์ (#mobile-slot-0) ทันทีโดยไม่แวะจุดอื่น
+     * เมื่อระบบขานตัวเลขใหม่:
+     * - อัปเดตชุดปุ่มเฉพาะตัวเลขที่ผู้เล่นมีในรอบนั้น (ตัวเลขที่ไม่มีจะไม่โชว์เลย)
+     * - ชี้โฟกัสไปที่ปุ่มตัวเลขแรกของกลุ่มที่ระบบขานทันที ทั้งบน Windows และบนสมาร์ทโฟน
      */
     handleNewBallCalled(ball) {
-      if (!this.isMobileOS || !ball) return;
+      if (!ball) return;
+
+      this.speechSystem.clearAnnouncer();
+
+      if (ball.callOrder === 1 || this.currentPlayerCells.length === 0) {
+        this.refreshAllNumberButtons();
+      }
+
+      const firstSlotInGroup = this._getFirstSlotForCategory(ball.category);
+      const firstCellInGroup = this.currentPlayerCells[firstSlotInGroup];
+
+      if (!this.isMobileOS) {
+        this._focusDesktopSlotButton(firstSlotInGroup, true);
+        return;
+      }
 
       const board = this.turnSystem.playerBoard;
       const dialog = document.getElementById("mobile-column-popup");
       const titleEl = document.getElementById("mobile-popup-col-title");
       const metaEl = document.getElementById("mobile-popup-meta");
       const timerBar = document.getElementById("mobile-timer-bar");
-      if (!board || !dialog || !titleEl) return;
+      if (!board || !dialog) return;
 
-      const colIdx = CATEGORY_TO_COL[ball.category];
-      if (typeof colIdx !== "number") return;
-
-      this.activeMobileColIndex = colIdx;
-      this.speechSystem.clearAnnouncer();
-
-      titleEl.textContent = `คอลัมน์ ${ball.category}`;
-      const evalRep = this.winCheckerSystem.evaluateBoard(board);
+      if (titleEl) {
+        const startCode = firstCellInGroup ? firstCellInGroup.label : ball.category;
+        titleEl.textContent = `กลุ่ม ${ball.category} (เริ่มที่ ${startCode})`;
+      }
       if (metaEl) {
+        const evalRep = this.winCheckerSystem.evaluateBoard(board);
         metaEl.textContent = `ขาน: ${ball.displayLabel} | ครบ ${evalRep.totalLines}/2 เส้น`;
       }
 
-      for (let r = 0; r < 5; r++) {
-        const slotBtn = document.getElementById(`mobile-slot-${r}`);
-        if (!slotBtn) continue;
-        const cell = board.grid[r][colIdx];
-        slotBtn.setAttribute("data-row", String(r));
-        slotBtn.setAttribute("data-col", String(colIdx));
-
-        const inLine =
-          evalRep.completedRows.includes(r + 1) ||
-          evalRep.completedCols.some((cc) => cc.colIndex === colIdx);
-
-        this._populateMobileSlotButton(slotBtn, cell, inLine);
-      }
-
-      // เปิด <dialog> Top-Layer ก่อนซ่อนหน้าอื่นเพื่อไม่ให้โฟกัสหลุดไปที่ document.body (ป้องกัน TalkBack อ่านชื่อเว็บ)
       dialog.classList.remove("hidden");
       if (!dialog.open && typeof dialog.showModal === "function") {
         try {
@@ -589,30 +720,19 @@
         } catch (_) {}
       }
 
-      // ล็อกหน้าจอพื้นหลังทั้งหมดด้วย inert + aria-hidden ให้ปัดได้เฉพาะ 5 ปุ่มในป๊อปอัพเท่านั้น
       this._setAppRootInertForMobilePopup(true);
 
-      // รีเซ็ตแถบเวลา Pure CSS GPU (ไม่แตะ DOM ตลอด 10 วินาที เพื่อให้ iOS VoiceOver ปัดลื่นไม่หน่วง)
       if (timerBar) {
         timerBar.classList.remove("running");
         void timerBar.offsetWidth;
         timerBar.classList.add("running");
       }
 
-      // บังคับส่งสัญญาณโฟกัสใหม่ไปที่ตัวเลขแรกของแถวในคอลัมน์นั้นเสมอ
-      // (แม้ผู้เล่นจะใช้ 1 นิ้วปัด TalkBack/VoiceOver ไปช่องอื่นโดยที่ activeElement เดิมยังอยู่ที่ slot 0)
-      const firstSlot = document.getElementById("mobile-slot-0");
-      const altSlot = document.getElementById("mobile-slot-4");
-      if (firstSlot) {
-        if (document.activeElement === firstSlot && altSlot) {
-          altSlot.focus({ preventScroll: true });
-        }
-        firstSlot.focus({ preventScroll: true });
-      }
+      this._focusMobileSlotButton(firstSlotInGroup, true);
     }
 
     handleBallCallAudioEnded() {
-      // โฟกัสชี้ไปที่ตัวเลขแรกของคอลัมน์ตั้งแต่เริ่มขานเรียบร้อยแล้ว ไม่ต้องย้ายซ้ำเพื่อไม่ให้กวนจังหวะปัดของผู้เล่น
+      // โฟกัสอยู่ที่ปุ่มแรกของกลุ่มแล้ว และ TurnSystem จะเล่นเสียง A2 หรือ A1 ต่อท้ายหลังเสียงขานตัวเลขจบ
     }
 
     handleScreenChanged(meta) {
@@ -635,10 +755,11 @@
       const showHowTo = phase === "PRE_GAME" && this.howToPlayOpen;
       const showStarting = phase === "STARTING_INTRO";
       const showGame =
-        phase !== "PRE_GAME" && phase !== "STARTING_INTRO" && phase !== "GAME_OVER";
+        phase !== "PRE_GAME" &&
+        phase !== "STARTING_INTRO" &&
+        phase !== "GAME_OVER";
       const showResult = phase === "GAME_OVER";
 
-      // เปิดหน้าจอปลายทางขึ้นมาก่อน เพื่อให้ย้ายโฟกัสได้อย่างต่อเนื่องโดยไม่หลุดไปที่ document.body
       if (showIntro) introScreen.classList.remove("hidden");
       if (showHowTo && howToModal) howToModal.classList.remove("hidden");
       if (showStarting) startingScreen.classList.remove("hidden");
@@ -659,8 +780,8 @@
       if (phase === "GAME_OVER") {
         this._renderResultScreen();
       } else if (phase !== "PRE_GAME" && phase !== "STARTING_INTRO") {
-        if (opts.rebuildBoard && !this.isMobileOS) {
-          this.buildPlayerBoardTable();
+        if (opts.rebuildBoard) {
+          this.refreshAllNumberButtons();
         }
         if (!this.isMobileOS || phase !== "ROUND_PLAYING") {
           this.renderStatusOnly();
@@ -674,10 +795,6 @@
       } else if (opts.focusTarget === "STARTING_BANNER") {
         const banner = document.getElementById("starting-message");
         if (banner) banner.focus();
-      } else if (opts.focusTarget === "BOARD_CENTER") {
-        if (!this.isMobileOS) {
-          this._focusBoardCell(2, 2);
-        }
       } else if (opts.focusTarget === "INTERMISSION_STATUS") {
         const roundTitle = document.getElementById("round-title");
         if (roundTitle) roundTitle.focus({ preventScroll: true });
@@ -686,7 +803,6 @@
         this._focusListZone("RESULT", 0);
       }
 
-      // ซ่อนหน้าจอเก่าหลังจากย้ายโฟกัสไปยังหน้าจอใหม่เสร็จแล้ว
       if (!showIntro) introScreen.classList.add("hidden");
       if (!showHowTo && howToModal) howToModal.classList.add("hidden");
       if (!showStarting) startingScreen.classList.add("hidden");
@@ -714,7 +830,6 @@
         this._closeMobileColumnPopup();
       }
 
-      // บนสมาร์ทโฟน ขณะกำลังเล่นอยู่ในป๊อปอัพ งดการแก้ไข DOM พื้นหลังทั้งหมดเพื่อให้ iOS VoiceOver ปัดลื่นสูงสุด
       if (this.isMobileOS && ts.phase === "ROUND_PLAYING") {
         return;
       }
@@ -729,7 +844,10 @@
       const calledText = document.getElementById("called-ball-text");
       if (calledText) {
         if (ts.currentCalledBall) {
-          calledText.textContent = `เลขที่ขาน: ${ts.currentCalledBall.displayLabel} (ครั้งที่ ${ts.currentCalledBall.callOrder})`;
+          const haveText = ts.playerHasCurrentBall
+            ? "คุณมีตัวเลขนี้"
+            : "คุณไม่มีตัวเลขนี้";
+          calledText.textContent = `เลขที่ขาน: ${ts.currentCalledBall.displayLabel} (${haveText} | ครั้งที่ ${ts.currentCalledBall.callOrder})`;
         } else {
           calledText.textContent = "เลขที่ขาน: เตรียมพร้อมฟังเสียงขาน...";
         }
@@ -753,7 +871,7 @@
         const lastAction = ts.botPlacedThisBall
           ? " — บอร์ดเพิ่งวางตัวเลขในรอบขานนี้!"
           : "";
-        botLine.textContent = `สถานะคู่แข่ง (บอร์ด): ซ่อนตัวเลขอยู่ (วางตัวเลขบนกระดานแล้ว ${ts.botTotalPlacedInRound} ช่อง${lastAction})`;
+        botLine.textContent = `สถานะคู่แข่ง (บอร์ด): ซ่อนตัวเลขอยู่ (วางตัวเลขแล้ว ${ts.botTotalPlacedInRound} ช่อง${lastAction})`;
       }
 
       if (ts.playerBoard) {
@@ -773,120 +891,35 @@
       }
     }
 
-    _formatCellAriaLabel(cell) {
-      if (cell.marked) {
-        return `select ${cell.label}`;
-      }
-      return cell.label;
-    }
-
-    _populateMobileSlotButton(slotBtn, cell, isCompletedLine) {
-      slotBtn.className = cell.marked
-        ? "bingo-cell cell-marked"
-        : "bingo-cell cell-unmarked";
-      if (isCompletedLine) {
-        slotBtn.classList.add("cell-in-completed-line");
-      }
-
-      const spokenText = this._formatCellAriaLabel(cell);
-      slotBtn.setAttribute("aria-label", spokenText);
-
-      const mainSpan = slotBtn.querySelector(".cell-main-text");
-      const subSpan = slotBtn.querySelector(".cell-sub-status");
-      if (mainSpan) {
-        mainSpan.textContent = cell.marked ? `✓ ${cell.label}` : cell.label;
-      }
-      if (subSpan) {
-        subSpan.textContent = cell.marked ? "select" : "";
-      }
-    }
-
-    _populateCellContent(cellEl, cell, isCompletedLine) {
-      cellEl.className = cell.marked
-        ? "bingo-cell cell-marked"
-        : "bingo-cell cell-unmarked";
-      if (isCompletedLine) {
-        cellEl.classList.add("cell-in-completed-line");
-      }
-
-      const spokenText = this._formatCellAriaLabel(cell);
-      cellEl.setAttribute("aria-label", spokenText);
-
-      if (cell.marked) {
-        cellEl.innerHTML = `<span class="sr-only">select </span><span class="cell-main-text"><span aria-hidden="true">✓ </span>${cell.label}</span><span class="cell-sub-status" aria-hidden="true">select</span>`;
-      } else {
-        cellEl.innerHTML = `<span class="cell-main-text">${cell.label}</span>`;
-      }
-    }
-
-    /**
-     * ตาราง 5x5 บน Windows / Desktop (คงเดิม 100%)
-     */
-    buildPlayerBoardTable() {
-      const gridContainer = document.getElementById("player-bingo-table");
-      const board = this.turnSystem.playerBoard;
-      if (!gridContainer || !board) return;
-
-      gridContainer.innerHTML = "";
-      const evalRep = this.winCheckerSystem.evaluateBoard(board);
-
-      for (let r = 0; r < 5; r++) {
-        for (let c = 0; c < 5; c++) {
-          const cell = board.grid[r][c];
-          const cellDiv = document.createElement("div");
-          cellDiv.id = `cell-player-${r}-${c}`;
-          cellDiv.setAttribute("data-cell", "true");
-          cellDiv.setAttribute("data-row", String(r));
-          cellDiv.setAttribute("data-col", String(c));
-          cellDiv.setAttribute("tabindex", r === 2 && c === 2 ? "0" : "-1");
-
-          const inLine =
-            evalRep.completedRows.includes(r + 1) ||
-            evalRep.completedCols.some((cc) => cc.colIndex === c);
-
-          this._populateCellContent(cellDiv, cell, inLine);
-
-          cellDiv.addEventListener("click", () => {
-            this._focusBoardCell(r, c);
-            this.turnSystem.playerTryPlaceCell(r, c);
-          });
-
-          gridContainer.appendChild(cellDiv);
-        }
-      }
-    }
-
     updatePlacedCellInPlace(row, col, cell, evalReport) {
-      const board = this.turnSystem.playerBoard;
-      if (!board) return;
+      if (!cell || this.currentPlayerCells.length === 0) return;
 
-      if (this.isMobileOS) {
-        if (this.activeMobileColIndex !== col) return;
-        for (let r = 0; r < 5; r++) {
-          const slotBtn = document.getElementById(`mobile-slot-${r}`);
-          if (!slotBtn) continue;
-          const cellObj = board.grid[r][col];
-          const inLine =
-            evalReport.completedRows.includes(r + 1) ||
-            evalReport.completedCols.some((cc) => cc.colIndex === col);
-          if (r === row || inLine) {
-            this._populateMobileSlotButton(slotBtn, cellObj, inLine);
-          }
+      if (this.isMobileOS && this.turnSystem.currentCalledBall) {
+        const metaEl = document.getElementById("mobile-popup-meta");
+        if (metaEl) {
+          metaEl.textContent = `ขาน: ${this.turnSystem.currentCalledBall.displayLabel} | ครบ ${evalReport.totalLines}/2 เส้น`;
         }
-        return;
       }
 
-      for (let r = 0; r < 5; r++) {
-        for (let c = 0; c < 5; c++) {
-          const cellEl = document.getElementById(`cell-player-${r}-${c}`);
-          if (!cellEl) continue;
-          const cellObj = board.grid[r][c];
-          const inLine =
-            evalReport.completedRows.includes(r + 1) ||
-            evalReport.completedCols.some((cc) => cc.colIndex === c);
-          if ((r === row && c === col) || inLine) {
-            this._populateCellContent(cellEl, cellObj, inLine);
-          }
+      for (let slot = 0; slot < this.currentPlayerCells.length; slot++) {
+        const slotCell = this.currentPlayerCells[slot];
+        if (!slotCell) continue;
+        const inLine =
+          slotCell.marked &&
+          (evalReport.completedRows.includes(slotCell.row + 1) ||
+            evalReport.completedCols.some((cc) => cc.colIndex === slotCell.col));
+
+        if (slotCell.number === cell.number || inLine) {
+          this._applySlotCellState(
+            document.getElementById(`desktop-slot-${slot}`),
+            slotCell,
+            inLine
+          );
+          this._applySlotCellState(
+            document.getElementById(`mobile-slot-${slot}`),
+            slotCell,
+            inLine
+          );
         }
       }
     }
