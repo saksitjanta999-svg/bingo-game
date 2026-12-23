@@ -24,6 +24,7 @@
       this.botSystem = deps.botSystem;
       this.speechSystem = deps.speechSystem;
 
+      this.isMobileOS = Boolean(deps.isMobileOS);
       this.onScreenChanged = deps.onScreenChanged || function () {};
       this.onStatusUpdated = deps.onStatusUpdated || function () {};
       this.onBallCalled = deps.onBallCalled || function () {};
@@ -159,20 +160,33 @@
       this.botPlacedThisBall = false;
       this.botTotalPlacedInRound = 1;
 
-      this.phase = "ROUND_PLAYING";
       this.lastOutcomeSummary = `รอบที่ ${roundNum} จาก 3`;
       this.onLogEvent(`=== เริ่มรอบที่ ${roundNum} จาก 3 ===`);
 
-      // สร้างตาราง 5x5 ใหม่และโฟกัสช่องกลางตารางเพื่อให้เข้า Focus Mode ทันที
-      this.onScreenChanged({
-        rebuildBoard: true,
-        focusTarget: "BOARD_CENTER"
-      });
-
       if (callImmediately) {
-        // รอเสี้ยววินาทีให้ Focus Mode จับช่องตารางเสร็จ แล้วขานตัวเลขแรกทันที
+        this.phase = "ROUND_PLAYING";
+        if (this.isMobileOS) {
+          // บนสมาร์ทโฟน เปิดป๊อปอัพและย้ายโฟกัสไปที่ตัวเลขแรกของคอลัมน์ก่อนซ่อนหน้าเตรียมตัว เพื่อไม่ให้โฟกัสหลุดไปอ่านชื่อเว็บ
+          this._callNextBall(mToken, rToken);
+          this.onScreenChanged({
+            rebuildBoard: false,
+            focusTarget: "NONE"
+          });
+          return;
+        }
+
+        // บน Windows สร้างตาราง 5x5 ใหม่และโฟกัสช่องกลางตารางเพื่อให้เข้า Focus Mode ทันที
+        this.onScreenChanged({
+          rebuildBoard: true,
+          focusTarget: "BOARD_CENTER"
+        });
         await this.speechSystem.waitMs(350);
       } else {
+        this.phase = "ROUND_READY";
+        this.onScreenChanged({
+          rebuildBoard: true,
+          focusTarget: this.isMobileOS ? "INTERMISSION_STATUS" : "BOARD_CENTER"
+        });
         const nextRoundNotice =
           roundNum === 3
             ? "เริ่มรอบตัดสินที่ 3"
@@ -182,6 +196,7 @@
       }
 
       if (this.matchToken !== mToken || this.roundToken !== rToken) return;
+      this.phase = "ROUND_PLAYING";
       this._callNextBall(mToken, rToken);
     }
 
@@ -215,25 +230,66 @@
 
       this.lastOutcomeSummary = `ขานตัวเลข ${ball.displayLabel}`;
       this.onLogEvent(`ขานตัวเลขครั้งที่ ${ball.callOrder}: ${ball.displayLabel}`);
+      // บนสมาร์ทโฟน onBallCalled จะย้ายโฟกัสไปชี้ตัวเลขแรกของคอลัมน์นั้นทันทีโดยไม่ทำลายปุ่มเดิม
       this.onBallCalled(ball);
-      this.onStatusUpdated();
+      if (!this.isMobileOS) {
+        this.onStatusUpdated();
+      }
 
-      // เล่นไฟล์เสียงขานตัวเลข (เช่น Audio/calls/B5.mp3)
-      this.speechSystem.playBallCall(
-        ball.displayLabel,
-        `ขานตัวเลข ${ball.spokenLabel}`,
-        () => {
-          if (
-            this.matchToken === mToken &&
-            this.roundToken === rToken &&
-            this.phase === "ROUND_PLAYING" &&
-            this.currentCalledBall &&
-            this.currentCalledBall.number === ball.number
-          ) {
-            this.onBallCallAudioEnded(ball);
-          }
+      const startCallVoiceAndTimers = () => {
+        if (
+          this.matchToken !== mToken ||
+          this.roundToken !== rToken ||
+          this.phase !== "ROUND_PLAYING" ||
+          !this.currentCalledBall ||
+          this.currentCalledBall.number !== ball.number
+        ) {
+          return;
         }
-      );
+
+        // เล่นไฟล์เสียงขานตัวเลข (เช่น Audio/calls/B5.mp3)
+        this.speechSystem.playBallCall(
+          ball.displayLabel,
+          `ขานตัวเลข ${ball.spokenLabel}`,
+          () => {
+            if (
+              this.matchToken === mToken &&
+              this.roundToken === rToken &&
+              this.phase === "ROUND_PLAYING" &&
+              this.currentCalledBall &&
+              this.currentCalledBall.number === ball.number
+            ) {
+              this.onBallCallAudioEnded(ball);
+            }
+          }
+        );
+
+        // บนสมาร์ทโฟน (iOS / Android) ไม่รัน setInterval แก้ไข DOM ทุก 1 วินาที เพื่อให้ VoiceOver ปัดลื่นไหลไม่หน่วง
+        if (!this.isMobileOS) {
+          this._countdownIntervalId = window.setInterval(() => {
+            if (
+              this.matchToken !== mToken ||
+              this.roundToken !== rToken ||
+              this.phase !== "ROUND_PLAYING"
+            ) {
+              return;
+            }
+            this.secondsRemaining = Math.max(0, this.secondsRemaining - 1);
+            this.onStatusUpdated();
+          }, 1000);
+        }
+
+        this._ballTimeoutId = window.setTimeout(() => {
+          if (
+            this.matchToken !== mToken ||
+            this.roundToken !== rToken ||
+            this.phase !== "ROUND_PLAYING"
+          ) {
+            return;
+          }
+          this._callNextBall(mToken, rToken);
+        }, CALL_WINDOW_MS);
+      };
 
       // ตรวจสอบว่าบอร์ดมีเลขนี้หรือไม่ หากมี บอร์ดจะใช้เวลาหาแล้ววางพร้อมเสียง Yes.mp3
       const botPlan = this.botSystem.planPlacementForCalledBall(
@@ -241,6 +297,8 @@
         ball.number,
         this.boardSystem
       );
+      const mobileAudioLeadDelay = this.isMobileOS ? 520 : 0;
+
       if (botPlan) {
         this._botTimeoutId = window.setTimeout(() => {
           if (
@@ -262,39 +320,27 @@
             this.botPlacedThisBall = true;
             this.botTotalPlacedInRound = this.botBoard.placedCount;
             this.speechSystem.playPlacementSound();
-            this.onLogEvent("บอร์ดวางตัวเลขลงบนกระดานของบอร์ดแล้ว 1 ช่อง");
-            this.onStatusUpdated();
+            if (!this.isMobileOS) {
+              this.onLogEvent("บอร์ดวางตัวเลขลงบนกระดานของบอร์ดแล้ว 1 ช่อง");
+              this.onStatusUpdated();
+            }
 
             const botEval = this.winCheckerSystem.evaluateBoard(this.botBoard);
             if (botEval.isWinner) {
               this._handleRoundEnd("BOT", botEval, mToken, rToken);
             }
           }
-        }, botPlan.delayMs);
+        }, botPlan.delayMs + mobileAudioLeadDelay);
       }
 
-      this._countdownIntervalId = window.setInterval(() => {
-        if (
-          this.matchToken !== mToken ||
-          this.roundToken !== rToken ||
-          this.phase !== "ROUND_PLAYING"
-        ) {
-          return;
-        }
-        this.secondsRemaining = Math.max(0, this.secondsRemaining - 1);
-        this.onStatusUpdated();
-      }, 1000);
-
-      this._ballTimeoutId = window.setTimeout(() => {
-        if (
-          this.matchToken !== mToken ||
-          this.roundToken !== rToken ||
-          this.phase !== "ROUND_PLAYING"
-        ) {
-          return;
-        }
-        this._callNextBall(mToken, rToken);
-      }, CALL_WINDOW_MS);
+      if (mobileAudioLeadDelay > 0) {
+        this._ballTimeoutId = window.setTimeout(
+          startCallVoiceAndTimers,
+          mobileAudioLeadDelay
+        );
+      } else {
+        startCallVoiceAndTimers();
+      }
     }
 
     /**
@@ -414,7 +460,14 @@
 
       this.lastOutcomeSummary = intermissionMsg;
       this.onLogEvent(intermissionMsg);
-      this.onStatusUpdated();
+      if (this.isMobileOS) {
+        this.onScreenChanged({
+          rebuildBoard: false,
+          focusTarget: "INTERMISSION_STATUS"
+        });
+      } else {
+        this.onStatusUpdated();
+      }
       this.speechSystem.announce(intermissionMsg);
 
       await Promise.all([

@@ -1,7 +1,7 @@
 /*
  * สไตล์หน้าจอเกม BINGO
  * - บน Windows: ตาราง CSS Grid 5x5 คงเดิม 100%
- * - บนสมาร์ทโฟน (Android / iOS): หน้าต่างป๊อปอัพแสดงเฉพาะคอลัมน์ปัจจุบันที่ระบบกำลังขานตัวเลขอยู่เท่านั้น
+ * - บนสมาร์ทโฟน (Android / iOS): Native <dialog> ป๊อปอัพเฉพาะคอลัมน์ที่ขาน ตัดแอนิเมชัน/DOM mutation รายวินาทีเพื่อให้ iOS ปัดลื่นสูงสุด
  */
 :root {
   --bg-page: #111827;
@@ -36,6 +36,13 @@ body {
   font-family: "Kanit", "Segoe UI", Tahoma, "Noto Sans Thai", sans-serif;
   font-size: 16px;
   line-height: 1.65;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.app-screens-root {
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -165,6 +172,8 @@ body {
 button {
   font-family: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .game-btn {
@@ -175,8 +184,6 @@ button {
   background-color: var(--bg-card);
   border: 2px solid #60a5fa;
   border-radius: 8px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
-  transition: background-color 0.15s ease;
 }
 
 .btn-center-half {
@@ -387,57 +394,80 @@ button {
   color: var(--text-muted);
 }
 
-/* หน้าต่างป๊อปอัพเฉพาะคอลัมน์ที่กำลังขานบนสมาร์ทโฟน (Android / iOS) */
-.mobile-popup-backdrop {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(6, 11, 22, 0.92);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 16px;
-  z-index: 60;
+/* ป๊อปอัพ <dialog> สำหรับสมาร์ทโฟน (ไม่มี transform animation บน container เพื่อให้ VoiceOver คำนวณกรอบโฟกัสได้รวดเร็วโดยไม่หน่วง) */
+.mobile-popup-dialog {
+  border: none;
+  padding: 12px;
+  margin: auto;
+  background: transparent;
+  width: calc(100% - 16px);
+  max-width: 440px;
+  max-height: 96vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--text-main);
 }
 
-@keyframes popupAppear {
-  from {
-    opacity: 0.35;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.mobile-popup-dialog::backdrop {
+  background-color: rgba(6, 11, 22, 0.94);
 }
 
 .mobile-popup-card {
   width: 100%;
-  max-width: 440px;
   background-color: var(--bg-container);
   border: 3px solid #60a5fa;
   border-radius: 16px;
-  padding: 20px 16px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  padding: 18px 16px;
   text-align: center;
-  animation: popupAppear 0.16s ease-out;
 }
 
 .mobile-popup-title {
   margin: 0 0 8px;
-  font-size: 2rem;
+  font-size: 1.95rem;
   font-weight: 800;
   color: var(--accent-yellow);
 }
 
 .mobile-popup-meta {
-  margin: 0 0 16px;
-  font-size: 1.1rem;
+  margin: 0 0 10px;
+  font-size: 1.15rem;
   font-weight: 700;
   color: #93c5fd;
   background-color: #0b2545;
   border: 1px solid #3b82f6;
   border-radius: 8px;
   padding: 8px 12px;
+}
+
+/* แถบเวลาแบบ Pure CSS GPU (ไม่แก้ไขข้อความ DOM ทุกวินาที จึงไม่รบกวน Accessibility Tree ของ iOS VoiceOver) */
+@keyframes countdownShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.mobile-timer-track {
+  width: 100%;
+  height: 6px;
+  background-color: #0f172a;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.mobile-timer-bar {
+  width: 100%;
+  height: 100%;
+  background-color: var(--accent-yellow);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.mobile-timer-bar.running {
+  animation: countdownShrink 10s linear forwards;
 }
 
 .mobile-popup-cells {
@@ -454,6 +484,10 @@ button {
 
 .mobile-popup-cells .cell-main-text {
   font-size: 1.45rem;
+}
+
+.mobile-popup-cells .cell-sub-status:empty {
+  display: none;
 }
 
 /* กล่องประวัติการขานตัวเลข */
