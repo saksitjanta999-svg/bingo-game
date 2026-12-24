@@ -1,12 +1,12 @@
 /**
  * ระบบจัดการเกมและระบบควบคุมปุ่มตัวเลขประจำรอบสำหรับ Screen Reader ทุกแพลตฟอร์ม (GameManager)
  * - แสดงเฉพาะปุ่มตัวเลขที่ผู้เล่นมีจริงในชุดตัวเลขของรอบนั้น (24 ปุ่ม เรียงจากน้อยไปมาก B -> I -> N -> G -> O)
- *   ตัวเลขใดที่ผู้เล่นไม่มีในรอบนั้น (เช่น ขาน B1 แต่ผู้เล่นไม่มี B1) จะไม่ถูกแสดงขึ้นมาในชุดตัวเลขเลย
+ * - บนสมาร์ทโฟน (Android TalkBack และ iOS VoiceOver):
+ *   1) ใช้ plain <div> (ไม่มี <dialog> หรือ role="dialog") เพื่อไม่ให้ iOS VoiceOver อ่านว่า "หน้าต่างโต้ตอบบนเว็บ"
+ *   2) ซ่อน #app-screens-root ด้วย display: none หลังย้ายโฟกัสเข้าปุ่มแรกของกลุ่ม เพื่อให้ใน Accessibility Tree
+ *      มีเฉพาะปุ่มตัวเลข 24 ปุ่มเท่านั้น ปัดหยุดสุดที่ปุ่มแรกและปุ่มสุดท้าย และทำให้ WebKit (iOS) ปัดได้รวดเร็วไร้การหน่วง
+ *   3) ใช้ปุ่ม <button> โหนดเดี่ยวไร้โหนดลูก (<span>) และไม่มีแอนิเมชันวิ่งค้างขณะเล่น
  * - บน Windows (NVDA / JAWS): กดลูกศรขึ้น-ลง เพียงอย่างเดียวเพื่อเลื่อนปุ่มในชุดตัวเลข และกด Enter เพื่อวางตัวเลข
- * - บนสมาร์ทโฟน (Android TalkBack / iOS VoiceOver): ใช้ Top-Layer <dialog> (.showModal()) ล็อกพื้นหลังด้วย inert
- *   ใช้ 1 นิ้วปัดซ้าย-ขวา เลื่อนปุ่มตัวเลขที่มีโดยหยุดสุดที่ปุ่มแรกและปุ่มสุดท้าย และแตะสองครั้งเพื่อวางตัวเลข
- * - เมื่อผู้เล่นกดวางเลขผิด (ไม่ใช่ตัวเลขที่ระบบกำลังขาน) โปรแกรมอ่านหน้าจอจะอ่านแจ้งทันทีว่า
- *   "นี่ไม่ใช่ตัวเลขที่ขาน ตอนนี้ระบบกำลังขานเลข ..." ทั้งบน Windows และสมาร์ทโฟน
  */
 (function () {
   "use strict";
@@ -47,12 +47,12 @@
 
       this.howToPlayOpen = false;
       this.eventLogs = [];
-      this.currentPlayerCells = []; // รายการช่องตัวเลขที่ผู้เล่นมีในรอบปัจจุบัน (24 ปุ่ม เรียง B -> O)
+      this.currentPlayerCells = [];
 
       this.navState = {
         zone: "INTRO",
         index: 0,
-        slotIndex: 0 // ตำแหน่งปุ่มในชุดตัวเลขของผู้เล่น (0..23)
+        slotIndex: 0
       };
 
       this.turnSystem = new M.TurnSystem({
@@ -80,18 +80,16 @@
     }
 
     /**
-     * สร้างปุ่มถาวร 24 ปุ่มสำหรับแสดงเฉพาะชุดตัวเลขที่ผู้เล่นมีในแต่ละรอบ (ไม่ใช้ innerHTML = "" ระหว่างเล่นเพื่อไม่ให้โฟกัสหลุด)
+     * สร้างปุ่มถาวร 24 ปุ่มครั้งเดียว โดยบนสมาร์ทโฟนใช้ปุ่ม <button> โหนดเดี่ยวล้วนๆ (ไม่มี <span> ซ้อนด้านใน)
+     * เพื่อให้ iOS VoiceOver คำนวณ Accessibility Tree ได้เบาและปัดได้ลื่นที่สุด
      */
     _buildPersistentSlotButtons() {
       const desktopPad = document.getElementById("player-bingo-table");
       const mobilePad = document.getElementById("mobile-popup-cells");
-      const dialog = document.getElementById("mobile-column-popup");
+      const mobileScreen = document.getElementById("mobile-column-popup");
 
-      if (dialog) {
-        dialog.addEventListener("cancel", (e) => {
-          e.preventDefault();
-        });
-        dialog.addEventListener(
+      if (mobileScreen) {
+        mobileScreen.addEventListener(
           "touchstart",
           () => {
             this.speechSystem.clearMobileAnnouncerIfSettled();
@@ -103,36 +101,46 @@
       if (desktopPad) {
         desktopPad.innerHTML = "";
         for (let slot = 0; slot < PLAYER_BUTTON_COUNT; slot++) {
-          const btn = this._createSlotButtonElement(
-            "desktop-slot",
-            slot,
-            slot === 0
-          );
-          btn.addEventListener("click", () => {
-            this._focusDesktopSlotButton(slot, false);
-            this._activateSlot(slot);
-          });
+          const btn = this._createDesktopSlotButton(slot, slot === 0);
           desktopPad.appendChild(btn);
         }
+        desktopPad.addEventListener("click", (e) => {
+          const btn = e.target && e.target.closest
+            ? e.target.closest("button[data-slot]")
+            : null;
+          if (!btn) return;
+          const slot = parseInt(btn.getAttribute("data-slot") || "0", 10);
+          this._focusDesktopSlotButton(slot, false);
+          this._activateSlot(slot);
+        });
       }
 
       if (mobilePad) {
         mobilePad.innerHTML = "";
         for (let slot = 0; slot < PLAYER_BUTTON_COUNT; slot++) {
-          const btn = this._createSlotButtonElement("mobile-slot", slot, true);
-          btn.addEventListener("click", () => {
-            this.navState.slotIndex = slot;
-            this._activateSlot(slot);
-          });
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.id = `mobile-slot-${slot}`;
+          btn.className = "bingo-cell cell-unmarked";
+          btn.setAttribute("data-slot", String(slot));
           mobilePad.appendChild(btn);
         }
+        mobilePad.addEventListener("click", (e) => {
+          const btn = e.target && e.target.closest
+            ? e.target.closest("button[data-slot]")
+            : null;
+          if (!btn) return;
+          const slot = parseInt(btn.getAttribute("data-slot") || "0", 10);
+          this.navState.slotIndex = slot;
+          this._activateSlot(slot);
+        });
       }
     }
 
-    _createSlotButtonElement(prefix, slot, allowNaturalTab) {
+    _createDesktopSlotButton(slot, allowNaturalTab) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.id = `${prefix}-${slot}`;
+      btn.id = `desktop-slot-${slot}`;
       btn.className = "bingo-cell cell-unmarked";
       btn.setAttribute("data-slot", String(slot));
       btn.setAttribute("tabindex", allowNaturalTab ? "0" : "-1");
@@ -156,7 +164,7 @@
       this.turnSystem.playerTryPlaceNumber(cell.number);
     }
 
-    _applySlotCellState(btn, cell, isCompletedLine) {
+    _applyDesktopSlotState(btn, cell, isCompletedLine) {
       if (!btn || !cell) return;
       const code = cell.label;
       const isMarked = Boolean(cell.marked);
@@ -169,7 +177,6 @@
       }
 
       btn.setAttribute("data-num", String(cell.number));
-      btn.setAttribute("data-category", cell.category);
       btn.setAttribute("aria-label", isMarked ? `select ${code}` : code);
 
       const mainSpan = btn.querySelector(".cell-main-text");
@@ -182,10 +189,29 @@
       }
     }
 
-    /**
-     * อัปเดตปุ่มทั้ง 24 ช่องให้แสดงเฉพาะตัวเลขที่ผู้เล่นมีในชุดตัวเลขของรอบนั้น (เรียงลำดับ B -> I -> N -> G -> O)
-     * เลขที่ผู้เล่นไม่มีในรอบนั้นจะไม่ปรากฏในชุดปุ่มเลย
-     */
+    _applyMobileSlotState(btn, cell, isCompletedLine) {
+      if (!btn || !cell) return;
+      const code = cell.label;
+      const isMarked = Boolean(cell.marked);
+
+      const nextClass = isMarked
+        ? isCompletedLine
+          ? "bingo-cell cell-marked cell-in-completed-line"
+          : "bingo-cell cell-marked"
+        : "bingo-cell cell-unmarked";
+      if (btn.className !== nextClass) {
+        btn.className = nextClass;
+      }
+
+      const spokenText = isMarked ? `select ${code}` : code;
+      if (btn.textContent !== spokenText) {
+        btn.textContent = spokenText;
+      }
+      if (btn.getAttribute("aria-label") !== spokenText) {
+        btn.setAttribute("aria-label", spokenText);
+      }
+    }
+
     refreshAllNumberButtons() {
       const board = this.turnSystem.playerBoard;
       if (!board) return;
@@ -200,16 +226,19 @@
           (evalRep.completedRows.includes(cell.row + 1) ||
             evalRep.completedCols.some((cc) => cc.colIndex === cell.col));
 
-        this._applySlotCellState(
-          document.getElementById(`desktop-slot-${slot}`),
-          cell,
-          inLine
-        );
-        this._applySlotCellState(
-          document.getElementById(`mobile-slot-${slot}`),
-          cell,
-          inLine
-        );
+        if (!this.isMobileOS) {
+          this._applyDesktopSlotState(
+            document.getElementById(`desktop-slot-${slot}`),
+            cell,
+            inLine
+          );
+        } else {
+          this._applyMobileSlotState(
+            document.getElementById(`mobile-slot-${slot}`),
+            cell,
+            inLine
+          );
+        }
       }
     }
 
@@ -255,6 +284,7 @@
       const startBtn = document.getElementById("start-btn");
       if (startBtn) {
         startBtn.addEventListener("click", () => {
+          this.speechSystem.unlockAudio();
           this.howToPlayOpen = false;
           const modal = document.getElementById("how-to-play-modal");
           if (modal) modal.classList.add("hidden");
@@ -267,6 +297,7 @@
       const restartBtn = document.getElementById("restart-btn");
       if (restartBtn) {
         restartBtn.addEventListener("click", () => {
+          this.speechSystem.unlockAudio();
           this.eventLogs = [];
           this._renderLogs();
           this.turnSystem.initPreGame();
@@ -392,7 +423,6 @@
         }
       }
 
-      targetBtn.scrollIntoView({ block: "nearest" });
       targetBtn.focus({ preventScroll: true });
       return true;
     }
@@ -404,6 +434,7 @@
       document.addEventListener(
         "click",
         (e) => {
+          if (this._suppressNativeKbdClickUntil === 0) return;
           if (
             e.isTrusted &&
             e.detail === 0 &&
@@ -648,37 +679,38 @@
       }
     }
 
-    _setAppRootInertForMobilePopup(isLocked) {
+    /**
+     * ซ่อน #app-screens-root ด้วย display: none + aria-hidden + inert ขณะหน้าปุ่มบนสมาร์ทโฟนเปิดอยู่
+     * โดยไม่ต้องใช้ <dialog> เพื่อให้ iOS VoiceOver ไม่อ่านคำว่า "หน้าต่างโต้ตอบบนเว็บ" และปัดลื่นไหลไม่หน่วง
+     */
+    _setAppRootHiddenForMobileKeypad(isHidden) {
       const appRoot = document.getElementById("app-screens-root");
       if (!appRoot) return;
-      if (isLocked) {
+      if (isHidden) {
+        appRoot.classList.add("hidden");
         appRoot.inert = true;
         appRoot.setAttribute("inert", "");
         appRoot.setAttribute("aria-hidden", "true");
       } else {
+        appRoot.classList.remove("hidden");
         appRoot.inert = false;
         appRoot.removeAttribute("inert");
         appRoot.removeAttribute("aria-hidden");
       }
     }
 
-    _closeMobileColumnPopup() {
-      const dialog = document.getElementById("mobile-column-popup");
-      this._setAppRootInertForMobilePopup(false);
-      if (dialog) {
-        try {
-          if (dialog.open && typeof dialog.close === "function") {
-            dialog.close();
-          }
-        } catch (_) {}
-        dialog.classList.add("hidden");
+    _closeMobileKeypadScreen() {
+      const mobileScreen = document.getElementById("mobile-column-popup");
+      this._setAppRootHiddenForMobileKeypad(false);
+      if (mobileScreen) {
+        mobileScreen.classList.add("hidden");
       }
     }
 
     /**
      * เมื่อระบบขานตัวเลขใหม่:
-     * - อัปเดตชุดปุ่มเฉพาะตัวเลขที่ผู้เล่นมีในรอบนั้น (ตัวเลขที่ไม่มีจะไม่โชว์เลย)
-     * - ชี้โฟกัสไปที่ปุ่มตัวเลขแรกของกลุ่มที่ระบบขานทันที ทั้งบน Windows และบนสมาร์ทโฟน
+     * - บนสมาร์ทโฟน เปิดหน้าปุ่มตัวเลข (plain div ไม่มี role="dialog") ย้ายโฟกัสไปปุ่มแรกของกลุ่มที่ขานก่อน แล้วซ่อนพื้นหลัง
+     * - บน Windows ย้ายโฟกัสไปปุ่มแรกของกลุ่มที่ขานโดยตรง
      */
     handleNewBallCalled(ball) {
       if (!ball) return;
@@ -698,11 +730,10 @@
       }
 
       const board = this.turnSystem.playerBoard;
-      const dialog = document.getElementById("mobile-column-popup");
+      const mobileScreen = document.getElementById("mobile-column-popup");
       const titleEl = document.getElementById("mobile-popup-col-title");
       const metaEl = document.getElementById("mobile-popup-meta");
-      const timerBar = document.getElementById("mobile-timer-bar");
-      if (!board || !dialog) return;
+      if (!board || !mobileScreen) return;
 
       if (titleEl) {
         const startCode = firstCellInGroup ? firstCellInGroup.label : ball.category;
@@ -713,26 +744,18 @@
         metaEl.textContent = `ขาน: ${ball.displayLabel} | ครบ ${evalRep.totalLines}/2 เส้น`;
       }
 
-      dialog.classList.remove("hidden");
-      if (!dialog.open && typeof dialog.showModal === "function") {
-        try {
-          dialog.showModal();
-        } catch (_) {}
-      }
+      // 1. แสดงหน้าปุ่มตัวเลขก่อนย้ายโฟกัส
+      mobileScreen.classList.remove("hidden");
 
-      this._setAppRootInertForMobilePopup(true);
-
-      if (timerBar) {
-        timerBar.classList.remove("running");
-        void timerBar.offsetWidth;
-        timerBar.classList.add("running");
-      }
-
+      // 2. ย้ายโฟกัสไปยังปุ่มตัวเลขแรกของกลุ่มที่ขานทันที (ขณะที่หน้าเดิมยังไม่ถูกซ่อน จึงไม่หลุดไปที่ document.body)
       this._focusMobileSlotButton(firstSlotInGroup, true);
+
+      // 3. ซ่อนหน้าจอพื้นหลังทั้งหมดด้วย display: none ให้เหลือเฉพาะปุ่มตัวเลข 24 ปุ่มในหน้าเว็บ
+      this._setAppRootHiddenForMobileKeypad(true);
     }
 
     handleBallCallAudioEnded() {
-      // โฟกัสอยู่ที่ปุ่มแรกของกลุ่มแล้ว และ TurnSystem จะเล่นเสียง A2 หรือ A1 ต่อท้ายหลังเสียงขานตัวเลขจบ
+      // โฟกัสอยู่ที่ปุ่มแรกของกลุ่มแล้ว และ TurnSystem จะเล่นเสียง A2 หรือ A1 จาก RAM ทันทีหลังขานจบ
     }
 
     handleScreenChanged(meta) {
@@ -760,6 +783,10 @@
         phase !== "GAME_OVER";
       const showResult = phase === "GAME_OVER";
 
+      if (phase !== "ROUND_PLAYING") {
+        this._setAppRootHiddenForMobileKeypad(false);
+      }
+
       if (showIntro) introScreen.classList.remove("hidden");
       if (showHowTo && howToModal) howToModal.classList.remove("hidden");
       if (showStarting) startingScreen.classList.remove("hidden");
@@ -771,10 +798,6 @@
       }
       if (desktopFooterInfo) {
         desktopFooterInfo.classList.toggle("hidden", this.isMobileOS);
-      }
-
-      if (phase !== "ROUND_PLAYING") {
-        this._closeMobileColumnPopup();
       }
 
       if (phase === "GAME_OVER") {
@@ -803,6 +826,11 @@
         this._focusListZone("RESULT", 0);
       }
 
+      if (phase !== "ROUND_PLAYING") {
+        const mobileScreen = document.getElementById("mobile-column-popup");
+        if (mobileScreen) mobileScreen.classList.add("hidden");
+      }
+
       if (!showIntro) introScreen.classList.add("hidden");
       if (!showHowTo && howToModal) howToModal.classList.add("hidden");
       if (!showStarting) startingScreen.classList.add("hidden");
@@ -827,7 +855,7 @@
       const ts = this.turnSystem;
 
       if (ts.phase !== "ROUND_PLAYING") {
-        this._closeMobileColumnPopup();
+        this._closeMobileKeypadScreen();
       }
 
       if (this.isMobileOS && ts.phase === "ROUND_PLAYING") {
@@ -910,16 +938,19 @@
             evalReport.completedCols.some((cc) => cc.colIndex === slotCell.col));
 
         if (slotCell.number === cell.number || inLine) {
-          this._applySlotCellState(
-            document.getElementById(`desktop-slot-${slot}`),
-            slotCell,
-            inLine
-          );
-          this._applySlotCellState(
-            document.getElementById(`mobile-slot-${slot}`),
-            slotCell,
-            inLine
-          );
+          if (!this.isMobileOS) {
+            this._applyDesktopSlotState(
+              document.getElementById(`desktop-slot-${slot}`),
+              slotCell,
+              inLine
+            );
+          } else {
+            this._applyMobileSlotState(
+              document.getElementById(`mobile-slot-${slot}`),
+              slotCell,
+              inLine
+            );
+          }
         }
       }
     }

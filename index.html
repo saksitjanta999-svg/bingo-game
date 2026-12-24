@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>bingo-game</title>
-  <link rel="stylesheet" href="./css/styles.css?v=16" />
+  <link rel="stylesheet" href="./css/styles.css?v=17" />
 </head>
 <body>
 
@@ -142,27 +142,26 @@
     <div id="sr-announcer" role="alert" aria-live="assertive" aria-atomic="true" aria-hidden="true" class="live-feedback-banner hidden"></div>
   </div>
 
-  <!-- หน้าต่างปุ่มชุดตัวเลขของผู้เล่นแบบ Top-Layer <dialog> สำหรับสมาร์ทโฟน (Android TalkBack / iOS VoiceOver) -->
-  <dialog id="mobile-column-popup" class="mobile-popup-dialog hidden">
+  <!-- หน้าปุ่มชุดตัวเลขของผู้เล่นสำหรับสมาร์ทโฟน (Android TalkBack / iOS VoiceOver)
+       ใช้ plain <div> แทน <dialog> เพื่อไม่ให้ iOS VoiceOver อ่านคำว่า "หน้าต่างโต้ตอบบนเว็บ" ก่อนขานตัวเลข
+       และซ่อนพื้นหลังทั้งหมดด้วย display: none เพื่อให้ปัดลื่นไหลสูงสุดและหยุดสุดที่ปุ่มแรกกับปุ่มสุดท้าย -->
+  <div id="mobile-column-popup" class="mobile-keypad-screen hidden">
     <div id="mobile-popup-card" class="mobile-popup-card">
       <div id="mobile-popup-col-title" class="mobile-popup-title" aria-hidden="true">ชุดปุ่มตัวเลขของคุณ</div>
       <div id="mobile-popup-meta" class="mobile-popup-meta" aria-hidden="true">ขาน: —</div>
-      <div class="mobile-timer-track" aria-hidden="true">
-        <div id="mobile-timer-bar" class="mobile-timer-bar"></div>
-      </div>
       <div id="mobile-popup-cells" class="mobile-keypad-grid"></div>
       <div id="mobile-sr-announcer" role="alert" aria-live="assertive" aria-atomic="true" aria-hidden="true" class="live-feedback-banner hidden"></div>
     </div>
-  </dialog>
+  </div>
 
   <!-- โหลดโมดูลระบบทั้งหมด -->
-  <script src="./config.js?v=16"></script>
-  <script src="./js/speechSystem.js?v=16"></script>
-  <script src="./js/ballDrawSystem.js?v=16"></script>
-  <script src="./js/boardSystem.js?v=16"></script>
-  <script src="./js/winCheckerSystem.js?v=16"></script>
-  <script src="./js/botSystem.js?v=16"></script>
-  <script src="./js/turnSystem.js?v=16"></script>
-  <script src="./js/gameManager.js?v=16"></script>
+  <script src="./config.js?v=17"></script>
+  <script src="./js/speechSystem.js?v=17"></script>
+  <script src="./js/ballDrawSystem.js?v=17"></script>
+  <script src="./js/boardSystem.js?v=17"></script>
+  <script src="./js/winCheckerSystem.js?v=17"></script>
+  <script src="./js/botSystem.js?v=17"></script>
+  <script src="./js/turnSystem.js?v=17"></script>
+  <script src="./js/gameManager.js?v=17"></script>
 </body>
 </html>

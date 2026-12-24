@@ -70,6 +70,21 @@
     }
 
     /**
+     * ดูรหัสตัวเลขที่จะถูกขานล่วงหน้า (เช่น ["N38", "B5", ...]) เพื่อพรีโหลดไฟล์เสียงเข้าหน่วยความจำล่วงหน้าบน iOS
+     */
+    peekUpcomingCodes(count = 6) {
+      const codes = [];
+      const total = this.deck.length;
+      const limit = Math.min(count, total);
+      for (let i = 1; i <= limit; i++) {
+        const num = this.deck[total - i];
+        const cat = this.getCategoryForNumber(num);
+        codes.push(`${cat}${num}`);
+      }
+      return codes;
+    }
+
+    /**
      * ดึงตัวเลขถัดไปขึ้นมาขาน และนำออกจากกองทันที (ไม่ขานซ้ำในรอบเดิม)
      */
     callNextNumber() {

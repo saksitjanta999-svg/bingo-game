@@ -1,14 +1,9 @@
 /**
- * ระบบอ่านข้อความสำหรับ Screen Reader (NVDA) และระบบเสียงประกอบเกม (SpeechSystem)
- * ไฟล์เสียงที่ใช้:
- *   - Start game.mp3      : เล่นเมื่อกดปุ่มเริ่มเกม พร้อมแสดงข้อความ "เตรียมตัว" ให้ Screen Reader อ่าน (ความดัง 100%)
- *   - Sound game.mp3      : เพลงพื้นหลังขณะเล่นเกม (ความดัง 15% คลอเบาๆ ไม่เล่นในหน้าอธิบายเกม)
- *   - calls/B1..O75.mp3   : เสียงขานตัวเลข B1 ถึง O75 ที่ตัดต่อจากไฟล์ bingo_B1_to_O75_5s (ความดัง 100%)
- *   - Yes.mp3             : เสียงวางตัวเลขบนกระดาน ทั้งของผู้เล่นและของบอร์ด (ความดัง 100%)
- *   - Win 1.wav           : เล่นตอนจบรอบเมื่อผู้เล่นชนะในรอบนั้น และยังต้องแข่งรอบถัดไป (ความดัง 100%)
- *   - No2.wav             : เล่นตอนจบรอบเมื่อผู้เล่นแพ้ในรอบนั้น และยังต้องแข่งรอบถัดไป (ความดัง 100%)
- *   - Win.mp3             : เล่นทันทีเมื่อผู้เล่นชนะการแข่งขันครบ 2 ใน 3 รอบ โดยไม่เล่น Win 1 ซ้ำ (ความดัง 100%)
- *   - Lose.mp3            : เล่นทันทีเมื่อผู้เล่นแพ้การแข่งขันครบ 2 ใน 3 รอบ โดยไม่เล่น No2 ซ้ำ (ความดัง 100%)
+ * ระบบอ่านข้อความสำหรับ Screen Reader และระบบเสียงความหน่วงต่ำด้วย Web Audio API (SpeechSystem)
+ * - ใช้ Web Audio API (AudioContext + AudioBuffer ในหน่วยความจำ) พร้อมตัดช่วงเงียบหัว-ท้ายอัตโนมัติ
+ *   เพื่อแก้ปัญหาเสียงดีเลย์บน iOS Safari (โดยเฉพาะเสียง A2 / A1 หลังจบเสียงขานตัวเลข)
+ *   และทำให้เพลงพื้นหลัง Sound game.mp3 เบาลงเหลือ 15% จริงบน iOS ผ่าน GainNode
+ * - มีระบบสำรอง HTMLAudioElement อัตโนมัติหากเปิดไฟล์แบบออฟไลน์โดยตรง (file://)
  */
 (function () {
   "use strict";
@@ -32,59 +27,331 @@
         typeof cfg.soundGameBgmVolume === "number" ? cfg.soundGameBgmVolume : 0.15;
       this.sfxVolume = 1.0;
 
+      this.audioCtx = null;
+      this._rawBufferCache = new Map();     // src -> Promise<ArrayBuffer | null>
+      this._decodedBufferCache = new Map(); // src -> Promise<{ buffer, trimStart, trimDuration } | null>
+
       this.bgmEnabled = true;
       this.bgmActiveInMatch = false;
       this.bgmAudio = null;
+      this.bgmSourceNode = null;
+      this.bgmGainNode = null;
+
       this.activeOneShotAudio = null;
+      this.activeOneShotSource = null;
+
       this.activeBallCallAudio = null;
+      this.activeBallCallSource = null;
+
       this.activeHintAudio = null;
+      this.activeHintSource = null;
       this._hintDelayTimer = null;
+
       this._srTimer = null;
       this._srAutoClearTimer = null;
       this._lastAnnounceAt = 0;
       this.lastAnnouncementText = "";
 
-      this._initBgm();
+      this._bindUnlockGestures();
+      this._prefetchCoreAudioAssets();
     }
 
-    _initBgm() {
+    _bindUnlockGestures() {
+      const unlockHandler = () => {
+        this.unlockAudio();
+      };
+      document.addEventListener("touchstart", unlockHandler, { passive: true });
+      document.addEventListener("pointerdown", unlockHandler, { passive: true });
+      document.addEventListener("click", unlockHandler, { passive: true });
+      document.addEventListener("keydown", unlockHandler, { passive: true });
+    }
+
+    _ensureAudioContext() {
+      if (this.audioCtx) return this.audioCtx;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
       try {
-        this.bgmAudio = new Audio(AUDIO_PATHS.soundGame);
-        this.bgmAudio.loop = true;
-        this.bgmAudio.volume = this.bgmVolume;
-        this.bgmAudio.preload = "metadata";
+        this.audioCtx = new Ctx({ latencyHint: "interactive" });
       } catch (_) {
-        this.bgmAudio = null;
+        try {
+          this.audioCtx = new Ctx();
+        } catch (__) {
+          this.audioCtx = null;
+        }
+      }
+      return this.audioCtx;
+    }
+
+    /**
+     * ปลดล็อกระบบเสียง Web Audio API บน iOS ทันทีที่ผู้เล่นแตะหน้าจอหรือกดปุ่ม
+     */
+    unlockAudio() {
+      if (typeof navigator !== "undefined" && "audioSession" in navigator) {
+        try {
+          navigator.audioSession.type = "playback";
+        } catch (_) {}
+      }
+
+      const ctx = this._ensureAudioContext();
+      if (!ctx) return;
+
+      if (ctx.state === "suspended" || ctx.state === "interrupted") {
+        try {
+          const p = ctx.resume();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (_) {}
+      }
+
+      if (!this._unlockedSilentFrame) {
+        try {
+          const silentBuf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = silentBuf;
+          src.connect(ctx.destination);
+          src.start(0);
+          this._unlockedSilentFrame = true;
+        } catch (_) {}
+      }
+
+      // เริ่มถอดรหัสไฟล์เสียงหลักเข้าหน่วยความจำล่วงหน้าทันที
+      for (const key of Object.keys(AUDIO_PATHS)) {
+        this._loadDecodedClip(AUDIO_PATHS[key], key === "a1" || key === "a2");
       }
     }
 
-    startBackgroundMusic() {
+    _prefetchCoreAudioAssets() {
+      // ดึงไฟล์เสียงที่ต้องใช้ทันทีเข้าแคชตั้งแต่วินาทีแรกที่เปิดหน้าเว็บ
+      const priorityKeys = ["a1", "a2", "yes", "startGame", "soundGame", "win1", "no2", "win", "lose"];
+      for (const key of priorityKeys) {
+        const src = AUDIO_PATHS[key];
+        if (src) {
+          this._fetchArrayBuffer(src);
+        }
+      }
+    }
+
+    /**
+     * พรีโหลดและถอดรหัสเสียงขานตัวเลขล่วงหน้าเข้า RAM เพื่อให้บน iOS เล่นได้ทันทีโดยไม่รอดาวน์โหลด
+     */
+    preloadBallCalls(ballCodes) {
+      if (!Array.isArray(ballCodes)) return;
+      for (const code of ballCodes) {
+        if (!code) continue;
+        const src = `./Audio/calls/${encodeURIComponent(code)}.mp3`;
+        this._loadDecodedClip(src, true);
+      }
+    }
+
+    _fetchArrayBuffer(src) {
+      if (this._rawBufferCache.has(src)) {
+        return this._rawBufferCache.get(src);
+      }
+      if (typeof window.fetch !== "function" || window.location.protocol === "file:") {
+        const nullPromise = Promise.resolve(null);
+        this._rawBufferCache.set(src, nullPromise);
+        return nullPromise;
+      }
+      const p = window
+        .fetch(src)
+        .then((res) => (res && res.ok ? res.arrayBuffer() : null))
+        .catch(() => null);
+      this._rawBufferCache.set(src, p);
+      return p;
+    }
+
+    /**
+     * วิเคราะห์ขอบเขตเสียงจริงเพื่อตัดความเงียบส่วนเกินหัว-ท้ายไฟล์ (ช่วยลดดีเลย์ช่วงต่อระหว่างเสียงขานกับเสียง A1/A2 บน iOS)
+     */
+    _analyzeTrimBounds(audioBuffer, shouldTrim) {
+      if (!audioBuffer) return null;
+      if (!shouldTrim) {
+        return {
+          buffer: audioBuffer,
+          trimStart: 0,
+          trimDuration: audioBuffer.duration
+        };
+      }
+
+      const sr = audioBuffer.sampleRate || 44100;
+      const len = audioBuffer.length || 0;
+      const channels = audioBuffer.numberOfChannels || 1;
+      if (len === 0) {
+        return { buffer: audioBuffer, trimStart: 0, trimDuration: audioBuffer.duration };
+      }
+
+      const threshold = 0.007;
+      let firstSample = len;
+      let lastSample = 0;
+
+      for (let ch = 0; ch < channels; ch++) {
+        const data = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          if (Math.abs(data[i]) > threshold) {
+            if (i < firstSample) firstSample = i;
+            break;
+          }
+        }
+        for (let i = len - 1; i >= 0; i--) {
+          if (Math.abs(data[i]) > threshold) {
+            if (i > lastSample) lastSample = i;
+            break;
+          }
+        }
+      }
+
+      if (firstSample >= lastSample) {
+        return {
+          buffer: audioBuffer,
+          trimStart: 0,
+          trimDuration: audioBuffer.duration
+        };
+      }
+
+      const preRoll = Math.floor(0.02 * sr);
+      const postRoll = Math.floor(0.035 * sr);
+      const startSample = Math.max(0, firstSample - preRoll);
+      const endSample = Math.min(len, lastSample + postRoll);
+
+      const trimStart = startSample / sr;
+      const trimDuration = Math.max(0.05, (endSample - startSample) / sr);
+      return {
+        buffer: audioBuffer,
+        trimStart,
+        trimDuration
+      };
+    }
+
+    _loadDecodedClip(src, shouldTrim = false) {
+      const cacheKey = `${src}|${shouldTrim ? "trim" : "full"}`;
+      if (this._decodedBufferCache.has(cacheKey)) {
+        return this._decodedBufferCache.get(cacheKey);
+      }
+
+      const ctx = this._ensureAudioContext();
+      if (!ctx) {
+        return Promise.resolve(null);
+      }
+
+      const decodePromise = this._fetchArrayBuffer(src).then((rawBuf) => {
+        if (!rawBuf) return null;
+        return new Promise((resolve) => {
+          try {
+            const copy = rawBuf.slice(0);
+            ctx.decodeAudioData(
+              copy,
+              (decoded) => resolve(this._analyzeTrimBounds(decoded, shouldTrim)),
+              () => resolve(null)
+            );
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      });
+
+      decodePromise.then((res) => {
+        if (res) {
+          this._decodedBufferCache.set(`${src}|sync`, res);
+        } else {
+          this._decodedBufferCache.delete(cacheKey);
+        }
+      });
+
+      this._decodedBufferCache.set(cacheKey, decodePromise);
+      return decodePromise;
+    }
+
+    _getReadyClipSync(src) {
+      return this._decodedBufferCache.get(`${src}|sync`) || null;
+    }
+
+    async startBackgroundMusic() {
       this.bgmActiveInMatch = true;
-      if (!this.bgmAudio || !this.bgmEnabled) return;
+      if (!this.bgmEnabled) return;
+
+      this._stopBgmNodesOnly();
+      const ctx = this._ensureAudioContext();
+      if (ctx) {
+        if (ctx.state === "suspended" || ctx.state === "interrupted") {
+          try {
+            await ctx.resume();
+          } catch (_) {}
+        }
+        const clip =
+          this._getReadyClipSync(AUDIO_PATHS.soundGame) ||
+          (await this._loadDecodedClip(AUDIO_PATHS.soundGame, false));
+
+        if (!this.bgmActiveInMatch || !this.bgmEnabled) return;
+
+        if (clip && clip.buffer && ctx.state === "running") {
+          try {
+            const gain = ctx.createGain();
+            gain.gain.value = this.bgmVolume;
+            const source = ctx.createBufferSource();
+            source.buffer = clip.buffer;
+            source.loop = true;
+            source.connect(gain);
+            gain.connect(ctx.destination);
+            source.start(0);
+            this.bgmSourceNode = source;
+            this.bgmGainNode = gain;
+            return;
+          } catch (_) {}
+        }
+      }
+
+      // ระบบสำรองกรณีไม่ได้รันผ่าน HTTP หรือ Web Audio ไม่พร้อม
       try {
+        if (!this.bgmAudio) {
+          this.bgmAudio = new Audio(AUDIO_PATHS.soundGame);
+          this.bgmAudio.loop = true;
+        }
         this.bgmAudio.volume = this.bgmVolume;
         if (this.bgmAudio.paused) {
           const p = this.bgmAudio.play();
-          if (p && typeof p.catch === "function") {
-            p.catch(() => {});
-          }
+          if (p && typeof p.catch === "function") p.catch(() => {});
         }
       } catch (_) {}
     }
 
+    _stopBgmNodesOnly() {
+      if (this.bgmSourceNode) {
+        try {
+          this.bgmSourceNode.stop(0);
+          this.bgmSourceNode.disconnect();
+        } catch (_) {}
+        this.bgmSourceNode = null;
+      }
+      if (this.bgmGainNode) {
+        try {
+          this.bgmGainNode.disconnect();
+        } catch (_) {}
+        this.bgmGainNode = null;
+      }
+      if (this.bgmAudio) {
+        try {
+          this.bgmAudio.pause();
+          this.bgmAudio.currentTime = 0;
+        } catch (_) {}
+      }
+    }
+
     stopBackgroundMusic() {
       this.bgmActiveInMatch = false;
-      if (!this.bgmAudio) return;
-      try {
-        this.bgmAudio.pause();
-        this.bgmAudio.currentTime = 0;
-      } catch (_) {}
+      this._stopBgmNodesOnly();
     }
 
     stopHintAudio() {
       if (this._hintDelayTimer) {
         window.clearTimeout(this._hintDelayTimer);
         this._hintDelayTimer = null;
+      }
+      if (this.activeHintSource) {
+        try {
+          this.activeHintSource.onended = null;
+          this.activeHintSource.stop(0);
+          this.activeHintSource.disconnect();
+        } catch (_) {}
+        this.activeHintSource = null;
       }
       if (this.activeHintAudio) {
         try {
@@ -97,6 +364,14 @@
 
     stopBallCallAudio() {
       this.stopHintAudio();
+      if (this.activeBallCallSource) {
+        try {
+          this.activeBallCallSource.onended = null;
+          this.activeBallCallSource.stop(0);
+          this.activeBallCallSource.disconnect();
+        } catch (_) {}
+        this.activeBallCallSource = null;
+      }
       if (this.activeBallCallAudio) {
         try {
           this.activeBallCallAudio.pause();
@@ -107,6 +382,14 @@
     }
 
     stopActiveSfx() {
+      if (this.activeOneShotSource) {
+        try {
+          this.activeOneShotSource.onended = null;
+          this.activeOneShotSource.stop(0);
+          this.activeOneShotSource.disconnect();
+        } catch (_) {}
+        this.activeOneShotSource = null;
+      }
       if (this.activeOneShotAudio) {
         try {
           this.activeOneShotAudio.pause();
@@ -158,18 +441,14 @@
     }
 
     _getActiveAnnouncerElement() {
-      const dialog = document.getElementById("mobile-column-popup");
-      if (dialog && dialog.open) {
+      const mobilePopup = document.getElementById("mobile-column-popup");
+      if (mobilePopup && !mobilePopup.classList.contains("hidden")) {
         const mobileSrEl = document.getElementById("mobile-sr-announcer");
         if (mobileSrEl) return mobileSrEl;
       }
       return document.getElementById("sr-announcer");
     }
 
-    /**
-     * ส่งข้อความให้โปรแกรม Screen Reader อ่านได้ทั้งบน Windows (NVDA) และบนสมาร์ทโฟน (TalkBack / VoiceOver ภายใน <dialog>)
-     * แล้วล้างข้อความพร้อมซ่อน aria-hidden อัตโนมัติเพื่อไม่ให้มีข้อความค้างเวลาปัดนิ้วสำรวจ
-     */
     announce(message, alsoWriteBanner) {
       if (!message) return;
       const cleanMsg = String(message).replace(/[*!>]/g, "").trim();
@@ -232,13 +511,13 @@
     }
 
     /**
-     * เล่นเสียงขานตัวเลขที่ตัดต่อจาก bingo_B1_to_O75_5s (เช่น ./Audio/calls/B5.mp3)
-     * หากไฟล์เสียงเล่นไม่สำเร็จจะให้ Screen Reader อ่านสำรองอัตโนมัติ
+     * เล่นเสียงขานตัวเลขแบบไร้ดีเลย์จากหน่วยความจำ (และตัดช่วงเงียบท้ายคลิปเพื่อให้ต่อเสียง A2/A1 ได้ทันทีบน iOS)
      */
     playBallCall(ballCode, fallbackSpokenText, onEndedCallback) {
       this.stopBallCallAudio();
       const src = `./Audio/calls/${encodeURIComponent(ballCode)}.mp3`;
       let callbackFired = false;
+
       const notifyEnded = () => {
         if (callbackFired) return;
         callbackFired = true;
@@ -247,6 +526,73 @@
         }
       };
 
+      const ctx = this._ensureAudioContext();
+      if (ctx) {
+        if (ctx.state === "suspended" || ctx.state === "interrupted") {
+          try {
+            ctx.resume();
+          } catch (_) {}
+        }
+
+        const readyClip = this._getReadyClipSync(src);
+        if (readyClip && readyClip.buffer && ctx.state === "running") {
+          this._playClipViaWebAudio(readyClip, "ballCall", notifyEnded);
+          return;
+        }
+
+        if (window.location.protocol !== "file:") {
+          this._loadDecodedClip(src, true).then((loadedClip) => {
+            if (callbackFired) return;
+            if (loadedClip && loadedClip.buffer && ctx.state === "running") {
+              this._playClipViaWebAudio(loadedClip, "ballCall", notifyEnded);
+            } else {
+              this._playBallCallHtmlFallback(src, fallbackSpokenText, notifyEnded);
+            }
+          });
+          return;
+        }
+      }
+
+      this._playBallCallHtmlFallback(src, fallbackSpokenText, notifyEnded);
+    }
+
+    _playClipViaWebAudio(clip, slotType, onEnded) {
+      const ctx = this.audioCtx;
+      if (!ctx || !clip || !clip.buffer) {
+        if (onEnded) onEnded();
+        return;
+      }
+      try {
+        const source = ctx.createBufferSource();
+        source.buffer = clip.buffer;
+        source.connect(ctx.destination);
+
+        if (slotType === "ballCall") {
+          this.activeBallCallSource = source;
+        } else if (slotType === "hint") {
+          this.activeHintSource = source;
+        } else if (slotType === "oneShot") {
+          this.activeOneShotSource = source;
+        }
+
+        source.onended = () => {
+          if (slotType === "ballCall" && this.activeBallCallSource === source) {
+            this.activeBallCallSource = null;
+          } else if (slotType === "hint" && this.activeHintSource === source) {
+            this.activeHintSource = null;
+          } else if (slotType === "oneShot" && this.activeOneShotSource === source) {
+            this.activeOneShotSource = null;
+          }
+          if (onEnded) onEnded();
+        };
+
+        source.start(0, clip.trimStart || 0, clip.trimDuration || clip.buffer.duration);
+      } catch (_) {
+        if (onEnded) onEnded();
+      }
+    }
+
+    _playBallCallHtmlFallback(src, fallbackSpokenText, notifyEnded) {
       try {
         const audio = new Audio(src);
         audio.volume = 1.0;
@@ -281,51 +627,88 @@
     }
 
     /**
-     * เล่นเสียงแจ้งผู้เล่นหลังจากเสียงขานตัวเลขจบแล้ว:
-     * - มีตัวเลขที่ขาน (hasNumber === true)  -> เล่น A2.mp3
-     * - ไม่มีตัวเลขที่ขาน (hasNumber === false) -> เล่น A1.mp3
+     * เล่นเสียงแจ้งผู้เล่นทันทีหลังจบเสียงขานตัวเลข (มีตัวเลข -> A2.mp3 | ไม่มีตัวเลข -> A1.mp3)
+     * เล่นจาก AudioBuffer ใน RAM ทันทีโดยไม่หน่วงเครือข่ายบน iOS
      */
     playPlayerHaveStatusSound(hasNumber) {
       this.stopHintAudio();
       const src = hasNumber ? AUDIO_PATHS.a2 : AUDIO_PATHS.a1;
-      this._hintDelayTimer = window.setTimeout(() => {
-        this._hintDelayTimer = null;
-        try {
-          const audio = new Audio(src);
-          audio.volume = 1.0;
-          this.activeHintAudio = audio;
-          audio.onended = () => {
-            if (this.activeHintAudio === audio) {
-              this.activeHintAudio = null;
+      const ctx = this._ensureAudioContext();
+
+      if (ctx) {
+        if (ctx.state === "suspended" || ctx.state === "interrupted") {
+          try {
+            ctx.resume();
+          } catch (_) {}
+        }
+        const readyClip = this._getReadyClipSync(src);
+        if (readyClip && readyClip.buffer && ctx.state === "running") {
+          this._hintDelayTimer = window.setTimeout(() => {
+            this._hintDelayTimer = null;
+            this._playClipViaWebAudio(readyClip, "hint", null);
+          }, 45);
+          return;
+        }
+
+        if (window.location.protocol !== "file:") {
+          this._loadDecodedClip(src, true).then((loadedClip) => {
+            if (loadedClip && loadedClip.buffer && ctx.state === "running") {
+              this._playClipViaWebAudio(loadedClip, "hint", null);
+            } else {
+              this._playHintHtmlFallback(src);
             }
-          };
-          audio.onerror = () => {
-            if (this.activeHintAudio === audio) {
-              this.activeHintAudio = null;
-            }
-          };
-          const p = audio.play();
-          if (p && typeof p.catch === "function") {
-            p.catch(() => {});
-          }
-        } catch (_) {}
-      }, 100);
+          });
+          return;
+        }
+      }
+
+      this._playHintHtmlFallback(src);
+    }
+
+    _playHintHtmlFallback(src) {
+      try {
+        const audio = new Audio(src);
+        audio.volume = 1.0;
+        this.activeHintAudio = audio;
+        audio.onended = () => {
+          if (this.activeHintAudio === audio) this.activeHintAudio = null;
+        };
+        audio.onerror = () => {
+          if (this.activeHintAudio === audio) this.activeHintAudio = null;
+        };
+        const p = audio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch (_) {}
     }
 
     /**
-     * เล่นเสียงการวางตัวเลข (Yes.mp3)
+     * เล่นเสียงการวางตัวเลข (Yes.mp3) ทันทีจาก RAM
      */
     playPlacementSound(stopHintFirst = false) {
       if (stopHintFirst) {
         this.stopHintAudio();
       }
+      const src = AUDIO_PATHS.yes;
+      const ctx = this._ensureAudioContext();
+
+      if (ctx && ctx.state === "running") {
+        const readyClip = this._getReadyClipSync(src);
+        if (readyClip && readyClip.buffer) {
+          try {
+            const source = ctx.createBufferSource();
+            source.buffer = readyClip.buffer;
+            source.connect(ctx.destination);
+            source.start(0);
+            return;
+          } catch (_) {}
+        }
+      }
+
       try {
-        const audio = new Audio(AUDIO_PATHS.yes);
+        const audio = new Audio(src);
         audio.volume = 1.0;
         const p = audio.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => {});
-        }
+        if (p && typeof p.catch === "function") p.catch(() => {});
       } catch (_) {}
     }
 
@@ -339,7 +722,45 @@
       if (!src) return Promise.resolve();
 
       this.stopActiveSfx();
+      const ctx = this._ensureAudioContext();
 
+      if (ctx && window.location.protocol !== "file:") {
+        if (ctx.state === "suspended" || ctx.state === "interrupted") {
+          try {
+            ctx.resume();
+          } catch (_) {}
+        }
+        return this._loadDecodedClip(src, false).then((clip) => {
+          if (clip && clip.buffer && ctx.state === "running") {
+            if (!waitUntilEnded) {
+              this._playClipViaWebAudio(clip, "oneShot", null);
+              return Promise.resolve();
+            }
+            return new Promise((resolve) => {
+              let settled = false;
+              const done = () => {
+                if (settled) return;
+                settled = true;
+                resolve();
+              };
+              const safetyId = window.setTimeout(
+                done,
+                Math.ceil(clip.buffer.duration * 1000) + 600
+              );
+              this._playClipViaWebAudio(clip, "oneShot", () => {
+                window.clearTimeout(safetyId);
+                done();
+              });
+            });
+          }
+          return this._playSoundHtmlFallback(src, waitUntilEnded);
+        });
+      }
+
+      return this._playSoundHtmlFallback(src, waitUntilEnded);
+    }
+
+    _playSoundHtmlFallback(src, waitUntilEnded) {
       return new Promise((resolve) => {
         let finished = false;
         let fallbackTimer = null;
@@ -371,9 +792,7 @@
             }
           };
           const p = audio.play();
-          if (p && typeof p.catch === "function") {
-            p.catch(() => {});
-          }
+          if (p && typeof p.catch === "function") p.catch(() => {});
           resolve();
           return;
         }

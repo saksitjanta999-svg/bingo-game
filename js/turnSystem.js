@@ -15,7 +15,7 @@
 
   const CALL_WINDOW_SECONDS = 20;
   const CALL_WINDOW_MS = CALL_WINDOW_SECONDS * 1000;
-  const FOCUS_LEAD_BEFORE_CALL_MS = 520;
+  const FOCUS_LEAD_BEFORE_CALL_MS = 300;
 
   class TurnSystem {
     constructor(deps) {
@@ -57,6 +57,7 @@
       this._callLeadTimeoutId = null;
       this._countdownIntervalId = null;
       this._botTimeoutId = null;
+      this._deckPreloadedForRound1 = false;
 
       this.matchWinner = null; // "PLAYER" | "BOT" | null
       this.resultTitleText = "";
@@ -121,6 +122,7 @@
       if (this.phase === "STARTING_INTRO") return;
       const mToken = ++this.matchToken;
       this._clearRoundTimers();
+      this.speechSystem.unlockAudio();
       this.speechSystem.stopAllAudio();
 
       this.currentRound = 1;
@@ -128,6 +130,13 @@
       this.botRoundWins = 0;
       this.matchWinner = null;
       this.currentCalledBall = null;
+
+      // เตรียมลำดับเลขที่จะขานของรอบที่ 1 และพรีโหลดเสียงขานเข้า RAM ล่วงหน้าระหว่างที่เพลง Start game กำลังเล่น
+      this.ballDrawSystem.reset();
+      this._deckPreloadedForRound1 = true;
+      this.speechSystem.preloadBallCalls(
+        this.ballDrawSystem.peekUpcomingCodes(8)
+      );
 
       this.phase = "STARTING_INTRO";
       this.lastOutcomeSummary = "เตรียมตัว";
@@ -160,7 +169,14 @@
       const rToken = ++this.roundToken;
 
       this.currentRound = roundNum;
-      this.ballDrawSystem.reset();
+      if (roundNum === 1 && this._deckPreloadedForRound1) {
+        this._deckPreloadedForRound1 = false;
+      } else {
+        this.ballDrawSystem.reset();
+      }
+      this.speechSystem.preloadBallCalls(
+        this.ballDrawSystem.peekUpcomingCodes(8)
+      );
       this.playerBoard = this.boardSystem.createBoard("player", "ผู้เล่น");
       this.botBoard = this.boardSystem.createBoard("bot", "บอร์ด");
       this.currentCalledBall = null;
@@ -235,6 +251,9 @@
       }
 
       const ball = this.ballDrawSystem.callNextNumber();
+      this.speechSystem.preloadBallCalls(
+        this.ballDrawSystem.peekUpcomingCodes(6)
+      );
       this.currentCalledBall = ball;
       this.secondsRemaining = CALL_WINDOW_SECONDS;
       this.playerHasCurrentBall = Boolean(
