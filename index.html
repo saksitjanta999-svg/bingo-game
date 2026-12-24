@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>bingo-game</title>
-  <link rel="stylesheet" href="./css/styles.css?v=17" />
+  <link rel="stylesheet" href="./css/styles.css?v=18" />
 </head>
 <body>
 
@@ -54,7 +54,7 @@
             <strong>เสียงแจ้งเตือนว่ามีหรือไม่มีตัวเลข และเสียงคู่แข่ง:</strong> เมื่อระบบขานตัวเลขจบแล้ว จะมีเสียงสัญญาณบอกให้รู้ทันทีว่าในรอบนี้คุณมีตัวเลขที่ขานหรือไม่ หากคุณเผลอกดวางตัวเลขผิดที่ไม่ใช่เลขที่ขาน โปรแกรมอ่านหน้าจอจะแจ้งเตือนพร้อมอ่านทวนว่าตอนนี้ระบบกำลังขานเลขอะไร และหากบอร์ดมีตัวเลขนั้น คุณจะได้ยินเสียงบอร์ดวางตัวเลขเช่นกัน
           </li>
           <li>
-            <strong>โฟกัสอัตโนมัติและเวลา 20 วินาที:</strong> เมื่อระบบขานตัวเลขในกลุ่มใด โฟกัสจะชี้ไปที่<strong>ตัวเลขแรกของกลุ่มนั้น</strong>โดยอัตโนมัติ (เช่น ขานกลุ่ม N โฟกัสจะชี้ที่ N31) คุณมีเวลา <strong>20 วินาที</strong> ในการเลื่อนหาและกดวางตัวเลข เมื่อครบ 20 วินาทีระบบจะขานตัวเลขใหม่ทันที
+            <strong>โฟกัสอัตโนมัติและเวลา 15 วินาที:</strong> เมื่อระบบขานตัวเลขและเล่นเสียงบอกสถานะว่าคุณมีหรือไม่มีตัวเลขนั้นจบแล้ว โฟกัสจะชี้ไปที่<strong>ตัวเลขแรกของกลุ่มนั้น</strong>โดยอัตโนมัติทันที (เพื่อไม่ให้เสียงอ่านหน้าจอรบกวนเสียงขานตัวเลข) คุณมีเวลา <strong>15 วินาที</strong> ต่อการขานแต่ละครั้ง เมื่อครบ 15 วินาทีระบบจะขานตัวเลขถัดไปทันที
           </li>
           <li>
             <strong>การควบคุมบนคอมพิวเตอร์ (Windows):</strong> กดปุ่ม <strong>ลูกศรขึ้น หรือ ลูกศรลง</strong> เพียงอย่างเดียวเพื่อเลื่อนไปตามปุ่มตัวเลข B1 ถึง O75 และกดปุ่ม <strong>Enter</strong> เพื่อวางตัวเลข
@@ -89,7 +89,7 @@
             เลขที่ขาน: รอขานตัวเลข...
           </div>
           <div id="timer-display" class="timer-badge" aria-hidden="true">
-            เวลาวาง: 20 วินาที
+            เวลาวาง: 15 วินาที
           </div>
         </div>
 
@@ -155,13 +155,13 @@
   </div>
 
   <!-- โหลดโมดูลระบบทั้งหมด -->
-  <script src="./config.js?v=17"></script>
-  <script src="./js/speechSystem.js?v=17"></script>
-  <script src="./js/ballDrawSystem.js?v=17"></script>
-  <script src="./js/boardSystem.js?v=17"></script>
-  <script src="./js/winCheckerSystem.js?v=17"></script>
-  <script src="./js/botSystem.js?v=17"></script>
-  <script src="./js/turnSystem.js?v=17"></script>
-  <script src="./js/gameManager.js?v=17"></script>
+  <script src="./config.js?v=18"></script>
+  <script src="./js/speechSystem.js?v=18"></script>
+  <script src="./js/ballDrawSystem.js?v=18"></script>
+  <script src="./js/boardSystem.js?v=18"></script>
+  <script src="./js/winCheckerSystem.js?v=18"></script>
+  <script src="./js/botSystem.js?v=18"></script>
+  <script src="./js/turnSystem.js?v=18"></script>
+  <script src="./js/gameManager.js?v=18"></script>
 </body>
 </html>

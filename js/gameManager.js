@@ -66,6 +66,7 @@
         onStatusUpdated: () => this.renderStatusOnly(),
         onBallCalled: (ball) => this.handleNewBallCalled(ball),
         onBallCallAudioEnded: (ball) => this.handleBallCallAudioEnded(ball),
+        onFocusCalledGroup: (ball) => this.focusCalledBallGroup(ball),
         onCellPlaced: (row, col, cell, evalReport) =>
           this.updatePlacedCellInPlace(row, col, cell, evalReport),
         onLogEvent: (msg) => this.addLog(msg)
@@ -161,6 +162,10 @@
     _activateSlot(slot) {
       const cell = this.currentPlayerCells[slot];
       if (!cell || typeof cell.number !== "number") return;
+      if (this.isMobileOS && this.turnSystem.phase === "ROUND_PLAYING") {
+        this._focusMobileSlotButton(slot, false);
+        this._setAppRootHiddenForMobileKeypad(true);
+      }
       this.turnSystem.playerTryPlaceNumber(cell.number);
     }
 
@@ -708,9 +713,9 @@
     }
 
     /**
-     * เมื่อระบบขานตัวเลขใหม่:
-     * - บนสมาร์ทโฟน เปิดหน้าปุ่มตัวเลข (plain div ไม่มี role="dialog") ย้ายโฟกัสไปปุ่มแรกของกลุ่มที่ขานก่อน แล้วซ่อนพื้นหลัง
-     * - บน Windows ย้ายโฟกัสไปปุ่มแรกของกลุ่มที่ขานโดยตรง
+     * เมื่อระบบเริ่มขานตัวเลขใหม่:
+     * - อัปเดตหน้าจอและข้อความเลขที่ขานโดย "ยังไม่ย้ายโฟกัส" ในจังหวะนี้
+     *   เพื่อไม่ให้ TalkBack / VoiceOver อ่านปุ่มแรกของกลุ่มทับหรือกดเสียง (Audio Ducking) ขณะระบบขานตัวเลขและเล่นเสียง A2/A1
      */
     handleNewBallCalled(ball) {
       if (!ball) return;
@@ -721,14 +726,12 @@
         this.refreshAllNumberButtons();
       }
 
-      const firstSlotInGroup = this._getFirstSlotForCategory(ball.category);
-      const firstCellInGroup = this.currentPlayerCells[firstSlotInGroup];
-
       if (!this.isMobileOS) {
-        this._focusDesktopSlotButton(firstSlotInGroup, true);
         return;
       }
 
+      const firstSlotInGroup = this._getFirstSlotForCategory(ball.category);
+      const firstCellInGroup = this.currentPlayerCells[firstSlotInGroup];
       const board = this.turnSystem.playerBoard;
       const mobileScreen = document.getElementById("mobile-column-popup");
       const titleEl = document.getElementById("mobile-popup-col-title");
@@ -744,18 +747,44 @@
         metaEl.textContent = `ขาน: ${ball.displayLabel} | ครบ ${evalRep.totalLines}/2 เส้น`;
       }
 
-      // 1. แสดงหน้าปุ่มตัวเลขก่อนย้ายโฟกัส
+      // แสดงหน้าปุ่มตัวเลขบนสมาร์ทโฟนไว้พร้อมใช้งาน โดยยังไม่ย้ายโฟกัสจนกว่าเสียงขานและเสียง A2/A1 จะเล่นจบ
       mobileScreen.classList.remove("hidden");
+    }
 
-      // 2. ย้ายโฟกัสไปยังปุ่มตัวเลขแรกของกลุ่มที่ขานทันที (ขณะที่หน้าเดิมยังไม่ถูกซ่อน จึงไม่หลุดไปที่ document.body)
+    /**
+     * เรียกทันทีที่เสียงบอกสถานะว่ามีหรือไม่มีตัวเลข (A2 / A1) เล่นจบแล้ว:
+     * - ย้ายโฟกัสไปชี้ที่ตัวเลขแรกของกลุ่มที่ระบบขานทันทีโดยไม่ดีเลย์ ทั้งบนสมาร์ทโฟนและบน Windows
+     */
+    focusCalledBallGroup(ball) {
+      if (!ball || this.turnSystem.phase !== "ROUND_PLAYING") return;
+
+      const startingScreen = document.getElementById("starting-screen");
+      const firstSlotInGroup = this._getFirstSlotForCategory(ball.category);
+
+      if (!this.isMobileOS) {
+        this._focusDesktopSlotButton(firstSlotInGroup, true);
+        if (startingScreen) {
+          startingScreen.classList.remove("focus-anchor-hold");
+          startingScreen.classList.add("hidden");
+        }
+        return;
+      }
+
+      const mobileScreen = document.getElementById("mobile-column-popup");
+      if (mobileScreen) {
+        mobileScreen.classList.remove("hidden");
+      }
+
       this._focusMobileSlotButton(firstSlotInGroup, true);
-
-      // 3. ซ่อนหน้าจอพื้นหลังทั้งหมดด้วย display: none ให้เหลือเฉพาะปุ่มตัวเลข 24 ปุ่มในหน้าเว็บ
+      if (startingScreen) {
+        startingScreen.classList.remove("focus-anchor-hold");
+        startingScreen.classList.add("hidden");
+      }
       this._setAppRootHiddenForMobileKeypad(true);
     }
 
     handleBallCallAudioEnded() {
-      // โฟกัสอยู่ที่ปุ่มแรกของกลุ่มแล้ว และ TurnSystem จะเล่นเสียง A2 หรือ A1 จาก RAM ทันทีหลังขานจบ
+      // เสียงขานตัวเลขจบแล้ว TurnSystem จะเล่นเสียง A2 หรือ A1 ต่อทันที และเมื่อจบจะเรียก focusCalledBallGroup
     }
 
     handleScreenChanged(meta) {
@@ -777,6 +806,10 @@
       const showIntro = phase === "PRE_GAME" && !this.howToPlayOpen;
       const showHowTo = phase === "PRE_GAME" && this.howToPlayOpen;
       const showStarting = phase === "STARTING_INTRO";
+      const holdStartingFocusAnchor =
+        opts.focusTarget === "DEFER_UNTIL_HINT_END" &&
+        startingScreen &&
+        !startingScreen.classList.contains("hidden");
       const showGame =
         phase !== "PRE_GAME" &&
         phase !== "STARTING_INTRO" &&
@@ -789,7 +822,10 @@
 
       if (showIntro) introScreen.classList.remove("hidden");
       if (showHowTo && howToModal) howToModal.classList.remove("hidden");
-      if (showStarting) startingScreen.classList.remove("hidden");
+      if (showStarting && startingScreen) {
+        startingScreen.classList.remove("focus-anchor-hold");
+        startingScreen.classList.remove("hidden");
+      }
       if (showGame) gameScreen.classList.remove("hidden");
       if (showResult) resultScreen.classList.remove("hidden");
 
@@ -833,7 +869,16 @@
 
       if (!showIntro) introScreen.classList.add("hidden");
       if (!showHowTo && howToModal) howToModal.classList.add("hidden");
-      if (!showStarting) startingScreen.classList.add("hidden");
+      if (!showStarting && startingScreen) {
+        if (holdStartingFocusAnchor) {
+          // พักหน้าเตรียมตัวแบบซ่อนสายตาชั่วคราว (ไม่ใช้ display: none) จนกว่าเสียงขานลูกแรกและ A2/A1 จะเล่นจบแล้วย้ายโฟกัสเข้าปุ่ม
+          // เพื่อป้องกันไม่ให้เบราว์เซอร์เด้งโฟกัสกลับไปอ่านชื่อหน้าเว็บทับเสียงขานลูกแรก
+          startingScreen.classList.add("focus-anchor-hold");
+        } else {
+          startingScreen.classList.remove("focus-anchor-hold");
+          startingScreen.classList.add("hidden");
+        }
+      }
       if (!showGame) gameScreen.classList.add("hidden");
       if (!showResult) resultScreen.classList.add("hidden");
     }

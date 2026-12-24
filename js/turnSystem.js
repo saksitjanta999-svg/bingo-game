@@ -13,9 +13,8 @@
 (function () {
   "use strict";
 
-  const CALL_WINDOW_SECONDS = 20;
+  const CALL_WINDOW_SECONDS = 15;
   const CALL_WINDOW_MS = CALL_WINDOW_SECONDS * 1000;
-  const FOCUS_LEAD_BEFORE_CALL_MS = 300;
 
   class TurnSystem {
     constructor(deps) {
@@ -30,6 +29,7 @@
       this.onStatusUpdated = deps.onStatusUpdated || function () {};
       this.onBallCalled = deps.onBallCalled || function () {};
       this.onBallCallAudioEnded = deps.onBallCallAudioEnded || function () {};
+      this.onFocusCalledGroup = deps.onFocusCalledGroup || function () {};
       this.onCellPlaced = deps.onCellPlaced || function () {};
       this.onLogEvent = deps.onLogEvent || function () {};
 
@@ -191,20 +191,10 @@
 
       if (callImmediately) {
         this.phase = "ROUND_PLAYING";
-        if (this.isMobileOS) {
-          // บนสมาร์ทโฟน เปิดป๊อปอัพปุ่มตัวเลขและชี้โฟกัสไปที่ตัวเลขแรกของกลุ่มที่ขานก่อนซ่อนหน้าเตรียมตัว
-          this._callNextBall(mToken, rToken);
-          this.onScreenChanged({
-            rebuildBoard: true,
-            focusTarget: "NONE"
-          });
-          return;
-        }
-
-        // บน Windows แสดงหน้าปุ่มตัวเลข B1-O75 แล้วขานตัวเลขแรกพร้อมชี้โฟกัสไปยังตัวเลขแรกของกลุ่มนั้นทันที
+        // แสดงหน้าจอปุ่มตัวเลขของรอบที่ 1 โดยยังไม่ย้ายโฟกัส (รอจนเสียงขานและเสียง A2/A1 จบก่อนจึงย้ายโฟกัส)
         this.onScreenChanged({
           rebuildBoard: true,
-          focusTarget: "NONE"
+          focusTarget: "DEFER_UNTIL_HINT_END"
         });
         this._callNextBall(mToken, rToken);
         return;
@@ -269,45 +259,50 @@
       this.onLogEvent(
         `ขานตัวเลขครั้งที่ ${ball.callOrder}: ${ball.displayLabel} — ${availabilityNote}`
       );
-      // ชี้โฟกัสไปที่ตัวเลขแรกของกลุ่มที่ระบบขานทันที (เช่น ขานกลุ่ม N -> ชี้ที่ N31) ทั้งบน Windows และสมาร์ทโฟน
+      // อัปเดตข้อมูลเลขที่ขานโดยยังไม่ย้ายโฟกัส เพื่อไม่ให้ TalkBack / VoiceOver อ่านปุ่มทับเสียงขานตัวเลข
       this.onBallCalled(ball);
       if (!this.isMobileOS) {
         this.onStatusUpdated();
       }
 
-      const startCallVoice = () => {
-        if (
-          this.matchToken !== mToken ||
-          this.roundToken !== rToken ||
-          this.phase !== "ROUND_PLAYING" ||
-          !this.currentCalledBall ||
-          this.currentCalledBall.number !== ball.number
-        ) {
-          return;
-        }
-
-        // เล่นไฟล์เสียงขานตัวเลข (เช่น Audio/calls/N38.mp3) และเมื่ออ่านจบแล้วจึงเล่น A2 (มีเลข) หรือ A1 (ไม่มีเลข)
-        this.speechSystem.playBallCall(
-          ball.displayLabel,
-          `ขานตัวเลข ${ball.spokenLabel}`,
-          () => {
-            if (
-              this.matchToken === mToken &&
-              this.roundToken === rToken &&
-              this.phase === "ROUND_PLAYING" &&
-              this.currentCalledBall &&
-              this.currentCalledBall.number === ball.number
-            ) {
-              if (!this.playerPlacedThisBall) {
-                this.speechSystem.playPlayerHaveStatusSound(
-                  this.playerHasCurrentBall
-                );
-              }
-              this.onBallCallAudioEnded(ball);
-            }
+      // เล่นเสียงขานตัวเลขทันที (0ms) -> พอขานจบเล่นเสียง A2 (มีเลข) หรือ A1 (ไม่มีเลข) -> พอ A2/A1 จบจึงย้ายโฟกัสไปตัวเลขแรกของกลุ่มทันที!
+      this.speechSystem.playBallCall(
+        ball.displayLabel,
+        `ขานตัวเลข ${ball.spokenLabel}`,
+        () => {
+          if (
+            this.matchToken !== mToken ||
+            this.roundToken !== rToken ||
+            this.phase !== "ROUND_PLAYING" ||
+            !this.currentCalledBall ||
+            this.currentCalledBall.number !== ball.number
+          ) {
+            return;
           }
-        );
-      };
+
+          this.onBallCallAudioEnded(ball);
+
+          if (this.playerPlacedThisBall) {
+            return;
+          }
+
+          this.speechSystem.playPlayerHaveStatusSound(
+            this.playerHasCurrentBall,
+            () => {
+              if (
+                this.matchToken === mToken &&
+                this.roundToken === rToken &&
+                this.phase === "ROUND_PLAYING" &&
+                this.currentCalledBall &&
+                this.currentCalledBall.number === ball.number &&
+                !this.playerPlacedThisBall
+              ) {
+                this.onFocusCalledGroup(ball);
+              }
+            }
+          );
+        }
+      );
 
       // บนสมาร์ทโฟน (iOS / Android) ไม่รัน setInterval แก้ไข DOM ทุก 1 วินาที เพื่อให้ VoiceOver ปัดลื่นไหลไม่หน่วง
       if (!this.isMobileOS) {
@@ -324,7 +319,7 @@
         }, 1000);
       }
 
-      // จับเวลา 20 วินาทีเต็ม เมื่อครบ 20 วินาทีระบบจะขานตัวเลขใหม่ทันที
+      // จับเวลา 15 วินาทีเต็ม เมื่อครบ 15 วินาทีระบบจะขานตัวเลขถัดไปทันที
       this._ballTimeoutId = window.setTimeout(() => {
         if (
           this.matchToken !== mToken ||
@@ -336,7 +331,7 @@
         this._callNextBall(mToken, rToken);
       }, CALL_WINDOW_MS);
 
-      // ตรวจสอบว่าบอร์ดมีเลขนี้หรือไม่ หากมี บอร์ดจะใช้เวลาหาแล้ววางพร้อมเสียง Yes.mp3 (หลังเสียงขานและเสียง A1/A2 จบแล้ว)
+      // ตรวจสอบว่าบอร์ดมีเลขนี้หรือไม่ หากมี บอร์ดจะใช้เวลาหาแล้ววางพร้อมเสียง Yes.mp3 (หลังเสียงขาน เสียง A1/A2 และการย้ายโฟกัสจบแล้ว)
       const botPlan = this.botSystem.planPlacementForCalledBall(
         this.botBoard,
         ball.number,
@@ -374,14 +369,8 @@
               this._handleRoundEnd("BOT", botEval, mToken, rToken);
             }
           }
-        }, botPlan.delayMs + FOCUS_LEAD_BEFORE_CALL_MS);
+        }, botPlan.delayMs);
       }
-
-      // เว้นจังหวะสั้นๆ หลังย้ายโฟกัสไปปุ่มแรกของกลุ่ม เพื่อให้เสียงอ่านชื่อปุ่มแรกไม่ตีกับเสียงขานตัวเลข
-      this._callLeadTimeoutId = window.setTimeout(
-        startCallVoice,
-        FOCUS_LEAD_BEFORE_CALL_MS
-      );
     }
 
     /**
